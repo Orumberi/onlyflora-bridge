@@ -34,6 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           source_url="https://onlyflora-mobile.silver-tapir-1656.chatgpt.site"
+          # OnlyFlora Mobile release 44
           mkdir -p public
           # Keep repository-only files (including the signed APK), then replace
           # the web application with the latest published OnlyFlora build.

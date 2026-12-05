@@ -33,11 +33,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          source_url="https://app.onlyflora.ru"
+          source_url="https://onlyflora-mobile.silver-tapir-1656.chatgpt.site"
           mkdir -p public
+          # Keep repository-only files (including the signed APK), then replace
+          # the web application with the latest published OnlyFlora build.
+          cp -R mobile-static/. public/
           files=(
-            app.js catalog-index.json index.html manifest.webmanifest offers-snapshot.json styles.css sw.js
+            app.js catalog-index.json index.html manifest.webmanifest nurseries-index.json
+            offers-snapshot.json product-model.js styles.css sw.js variants.css
             assets/logo.svg assets/icon-192-v2.png assets/icon-192.png assets/icon-512-v2.png assets/icon-512.png
+            assets/montserrat-regular.ttf assets/montserrat-bold.ttf
             assets/marketplace-hero-autumn.webp assets/product-placeholder.webp
             assets/category-bird-cherry-v2.webp assets/category-bird-cherry.webp assets/category-conifers.webp
             assets/category-deciduous.webp assets/category-euonymus.webp assets/category-fruits.webp assets/category-grasses.webp
@@ -56,14 +61,28 @@ jobs:
           )
           for file in "${files[@]}"; do
             mkdir -p "public/$(dirname "$file")"
-            if [ -f "mobile-static/$file" ]; then
-              cp "mobile-static/$file" "public/$file"
+            download="public/$file.download"
+            if curl --fail --location --retry 4 --retry-delay 3 --user-agent "OnlyFlora-Deploy/1.0" "$source_url/$file" -o "$download"; then
+              mv "$download" "public/$file"
+            elif [ -f "public/$file" ]; then
+              rm -f "$download"
             else
-              curl --fail --location --retry 4 --retry-delay 3 --user-agent "OnlyFlora-Deploy/1.0" "$source_url/$file" -o "public/$file"
+              echo "Missing required file: $file" >&2
+              exit 1
             fi
           done
 
-          cp -R mobile-static/. public/
+          # The full nursery price lists are split into compact files and are
+          # discovered from the published index.
+          mkdir -p public/nurseries
+          jq -r '.[].file' public/nurseries-index.json | while IFS= read -r nursery_url; do
+            clean_url="${nursery_url%%\?*}"
+            relative="${clean_url#/}"
+            mkdir -p "public/$(dirname "$relative")"
+            curl --fail --location --retry 4 --retry-delay 3 --user-agent "OnlyFlora-Deploy/1.0" \
+              "$source_url$clean_url" -o "public/$relative"
+          done
+
           node --check public/app.js
           node --check public/product-model.js
           # Publish the production-signed Android APK at the stable URL.

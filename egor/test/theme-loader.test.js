@@ -71,6 +71,8 @@ test("mobile header keeps a visible live cart with the real checkout route", asy
   assert.match(theme, /class="of-action of-action-cart"/);
   assert.match(theme, /class="of-cart-count"/);
   assert.match(theme, /readLegacyCartCount/);
+  assert.match(theme, /installMobileCartHotfix/);
+  assert.match(theme, /existingModernRoot/);
   assert.match(theme, /Товар добавлен/);
   assert.match(theme, /Открыть корзину/);
   assert.match(css, /\.of-action-cart,/);

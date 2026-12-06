@@ -80,6 +80,20 @@ test("mobile header keeps a visible live cart with the real checkout route", asy
   assert.doesNotMatch(css, /\.of-actions \.of-action:not\(:last-child\)/);
 });
 
+test("mobile catalogue keeps one compact grid and removes the sticky grey overlay", async () => {
+  const theme = await readFile("egor/public/theme.js", "utf8");
+  const css = await readFile("egor/public/theme.css", "utf8");
+  assert.match(theme, /installMobileCatalogueHotfix/);
+  assert.match(theme, /normalizePurchaseButtons/);
+  assert.match(theme, /of-purchase-cart-icon/);
+  assert.match(theme, /ul\.product-list>li\.clearfix\{display:none!important\}/);
+  assert.match(theme, /\.product_info/);
+  assert.match(css, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)!important/);
+  assert.match(css, /ul\.product-list > li\.clearfix \{ display:none!important; \}/);
+  assert.match(css, /ul\.product-list > li\[data-product-id\] \.product_info/);
+  assert.match(css, /#cart-form \.product_cart_button > i\.extra-icon-cart4/);
+});
+
 test("modern homepage runs on the Webasyst Site preview route", async () => {
   const theme = await readFile("egor/public/theme.js", "utf8");
   assert.match(theme, /new Set\(\["\/", "\/site"\]\)/);

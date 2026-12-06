@@ -430,7 +430,7 @@
     blog: findLink(["Блог"], "/blog/"),
     about: findLink(["О проекте", "О компании"], "/about/"),
     favorites: findLink(["Избранное"], "/"),
-    cart: findLink(["Корзина"], "/cart/"),
+    cart: findLink(["Корзина"], "/order/"),
     account: findLink(["Аккаунт", "Личный кабинет", "Войти"], "/my/"),
     events: "https://deksad.ru/"
   };
@@ -465,9 +465,9 @@
         <form class="of-search" action="${escapeHtml(searchAction)}" method="get"><input type="search" name="${escapeHtml(searchName)}" placeholder="Найти растение или товар" aria-label="Поиск растений и товаров" autocomplete="off" required><button type="submit" aria-label="Найти"></button><div class="of-live-result" aria-live="polite" hidden></div></form>
         <a class="of-location" href="#" aria-label="Регион: Москва">Москва⌄</a>
         <nav class="of-actions" aria-label="Личный раздел">
-          <a class="of-action" href="${escapeHtml(links.favorites)}"><span class="of-action-icon">♡</span><span>Избранное</span></a>
-          <a class="of-action" href="${escapeHtml(links.cart)}"><span class="of-action-icon">🛒</span><span>Корзина</span></a>
-          <a class="of-action" href="${escapeHtml(links.account)}"><span class="of-action-icon">♙</span><span>Аккаунт</span></a>
+          <a class="of-action of-action-favorites" href="${escapeHtml(links.favorites)}"><span class="of-action-icon">♡</span><span>Избранное</span></a>
+          <a class="of-action of-action-cart" href="${escapeHtml(links.cart)}" aria-label="Корзина"><span class="of-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 4h2l1.7 10.1a2 2 0 0 0 2 1.7h7.8a2 2 0 0 0 1.9-1.4L21 7H6.1M9 20h.01M17 20h.01"/></svg></span><span>Корзина</span><b class="of-cart-count" hidden>0</b></a>
+          <a class="of-action of-action-account" href="${escapeHtml(links.account)}"><span class="of-action-icon">♙</span><span>Аккаунт</span></a>
         </nav>
       </header>
       <div class="of-nav-wrap">
@@ -525,6 +525,56 @@
 
   oldBody.prepend(root);
   oldBody.classList.add(isHome ? "of-modern-active" : "of-modern-header-active");
+
+  const cartCountBadge = root.querySelector(".of-cart-count");
+  let visibleCartCount = 0;
+  let cartToastTimer = 0;
+
+  function readLegacyCartCount() {
+    const counters = [...oldBody.querySelectorAll(".cart_count, .cart-count, [data-cart-count]")]
+      .filter(counter => !root.contains(counter));
+    for (const counter of counters) {
+      const raw = counter.getAttribute("data-cart-count") || counter.textContent || "";
+      const match = raw.match(/\d+/);
+      if (match) return Number(match[0]);
+    }
+    return 0;
+  }
+
+  function showCartToast() {
+    let toast = root.querySelector(".of-cart-toast");
+    if (!(toast instanceof HTMLAnchorElement)) {
+      toast = document.createElement("a");
+      toast.className = "of-cart-toast";
+      toast.href = links.cart;
+      toast.innerHTML = "<span>Товар добавлен</span><strong>Открыть корзину →</strong>";
+      root.append(toast);
+    }
+    toast.classList.add("is-visible");
+    window.clearTimeout(cartToastTimer);
+    cartToastTimer = window.setTimeout(() => toast.classList.remove("is-visible"), 3800);
+  }
+
+  function syncCartCount(notify = false) {
+    const nextCount = readLegacyCartCount();
+    if (cartCountBadge instanceof HTMLElement) {
+      cartCountBadge.textContent = String(nextCount);
+      cartCountBadge.hidden = nextCount < 1;
+    }
+    if (notify && nextCount > visibleCartCount) showCartToast();
+    visibleCartCount = nextCount;
+  }
+
+  syncCartCount();
+  const cartObserver = new MutationObserver(mutations => {
+    const changed = mutations.some(mutation => {
+      if (root.contains(mutation.target)) return false;
+      const target = mutation.target instanceof Element ? mutation.target : mutation.target.parentElement;
+      return Boolean(target?.closest(".cart, .cart-summary, .cart_panel_holder, #cart-form, form.purchase"));
+    });
+    if (changed) syncCartCount(true);
+  });
+  cartObserver.observe(oldBody, { childList: true, subtree: true, characterData: true });
 
   const parallaxHeroes = [...root.querySelectorAll(".of-hero")];
   if (parallaxHeroes.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) {

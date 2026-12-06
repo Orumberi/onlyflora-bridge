@@ -64,6 +64,20 @@ test("modern header uses the approved OnlyFlora lockup", async () => {
   assert.match(theme, /<circle cx="21\.2" cy="27\.5" r="3\.1" fill="#fff"/);
 });
 
+test("mobile header keeps a visible live cart with the real checkout route", async () => {
+  const theme = await readFile("egor/public/theme.js", "utf8");
+  const css = await readFile("egor/public/theme.css", "utf8");
+  assert.match(theme, /cart: findLink\(\["Корзина"\], "\/order\/"\)/);
+  assert.match(theme, /class="of-action of-action-cart"/);
+  assert.match(theme, /class="of-cart-count"/);
+  assert.match(theme, /readLegacyCartCount/);
+  assert.match(theme, /Товар добавлен/);
+  assert.match(theme, /Открыть корзину/);
+  assert.match(css, /\.of-action-cart,/);
+  assert.match(css, /\.of-action-account/);
+  assert.doesNotMatch(css, /\.of-actions \.of-action:not\(:last-child\)/);
+});
+
 test("modern homepage runs on the Webasyst Site preview route", async () => {
   const theme = await readFile("egor/public/theme.js", "utf8");
   assert.match(theme, /new Set\(\["\/", "\/site"\]\)/);

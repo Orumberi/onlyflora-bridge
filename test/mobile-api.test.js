@@ -18,8 +18,20 @@ const productHtml = `
   </script>`;
 
 before(async () => {
+  process.env.EGOR_WEBASYST_TOKEN = "test-order-token";
   const app = express();
-  const fetchImpl = async (url) => {
+  const fetchImpl = async (url, options = {}) => {
+    if (String(url).includes("shop.order.add")) {
+      assert.equal(options.headers.authorization, "Bearer test-order-token");
+      const body = new URLSearchParams(options.body);
+      assert.equal(body.get("items[0][sku_id]"), "12");
+      assert.equal(body.get("items[0][quantity]"), "2");
+      assert.equal(body.get("contact[firstname]"), "Иван");
+      assert.equal(body.get("contact[phone]"), "+7 999 123-45-67");
+      assert.equal(body.get("contact[address][0][data][city]"), "Химки");
+      assert.match(body.get("comment"), /рассчитать после заказа/i);
+      return Response.json({ id: 501, total: "2501.00" }, { status: 200 });
+    }
     if (String(url).includes("/search/")) {
       return new Response('<article class="product-card">Спирея</article>', {
         status: 200,
@@ -76,4 +88,60 @@ test("offers endpoint extracts nursery, dimensions, price and stock", async () =
     priceKopecks: 125050,
     count: 6,
   });
+});
+
+test("order endpoint validates required customer fields", async () => {
+  const response = await fetch(`${baseUrl}/mobile/api/orders`, {
+    method: "POST",
+    headers: {
+      origin: "https://app.onlyflora.ru",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ items: [] }),
+  });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Обновите страницу/);
+});
+
+test("order endpoint creates a Webasyst order and is idempotent", async () => {
+  const payload = {
+    requestId: "request_1234567890abcdef",
+    name: "Иван",
+    phone: "+7 999 123-45-67",
+    settlement: "Химки",
+    address: "ул. Центральная, д. 10",
+    email: "ivan@example.ru",
+    comment: "Позвонить заранее",
+    website: "",
+    items: [{ productId: "34", skuId: "12", quantity: 2 }],
+  };
+  const request = () => fetch(`${baseUrl}/mobile/api/orders`, {
+    method: "POST",
+    headers: {
+      origin: "https://app.onlyflora.ru",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  const first = await request();
+  assert.equal(first.status, 201);
+  assert.deepEqual(await first.json(), {
+    ok: true,
+    orderId: "501",
+    total: 2501,
+    currency: "RUB",
+    deliveryPending: true,
+  });
+  const second = await request();
+  assert.equal(second.status, 200);
+  assert.equal((await second.json()).orderId, "501");
+});
+
+test("order endpoint rejects non-app origins", async () => {
+  const response = await fetch(`${baseUrl}/mobile/api/orders`, {
+    method: "POST",
+    headers: { origin: "https://example.com", "content-type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  assert.equal(response.status, 403);
 });

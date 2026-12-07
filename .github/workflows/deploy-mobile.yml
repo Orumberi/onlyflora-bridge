@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           source_url="https://onlyflora-mobile.silver-tapir-1656.chatgpt.site"
-          # OnlyFlora Mobile release 45
+          # OnlyFlora Mobile release 49
           mkdir -p public
           # Keep repository-only files (including the signed APK), then replace
           # the web application with the latest published OnlyFlora build.
@@ -45,6 +45,8 @@ jobs:
             assets/logo.svg assets/icon-192-v2.png assets/icon-192.png assets/icon-512-v2.png assets/icon-512.png
             assets/montserrat-regular.ttf assets/montserrat-bold.ttf
             assets/marketplace-hero-autumn.webp assets/product-placeholder.webp
+            assets/nurseries/green-shop.webp assets/nurseries/venev.webp
+            assets/nurseries/zhabki.webp assets/nurseries/nivaki.webp
             assets/category-bird-cherry-v2.webp assets/category-bird-cherry.webp assets/category-conifers.webp
             assets/category-deciduous.webp assets/category-euonymus.webp assets/category-fruits.webp assets/category-grasses.webp
             assets/category-hedges.webp assets/category-perennials.webp assets/category-roses.webp assets/category-shrubs.webp

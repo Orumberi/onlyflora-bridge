@@ -34,7 +34,14 @@ function cleanText(value, maxLength) {
   return String(value || "").replace(/\s+/g, " ").trim().slice(0, maxLength);
 }
 
-function validateOrder(body) {
+function positiveInteger(value) {
+  const text = String(value ?? "").trim();
+  if (!/^\d+$/.test(text)) return NaN;
+  const number = Number(text);
+  return Number.isSafeInteger(number) && number > 0 ? number : NaN;
+}
+
+async function validateOrder(body, fetchImpl) {
   const name = cleanText(body?.name, 80);
   const phone = cleanText(body?.phone, 32);
   const phoneDigits = phone.replace(/\D/g, "");
@@ -55,18 +62,38 @@ function validateOrder(body) {
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Проверьте адрес электронной почты." };
   if (sourceItems.length < 1 || sourceItems.length > 30) return { error: "В заказе должно быть от 1 до 30 позиций." };
 
-  const items = sourceItems.map((item) => ({
-    sku_id: Number.parseInt(item?.skuId, 10),
-    quantity: Number.parseInt(item?.quantity, 10),
-    name: cleanText(item?.name, 180) || "без названия",
-  }));
-  const invalidItem = items.find((item) => !Number.isSafeInteger(item.sku_id) || item.sku_id < 1 ||
-    !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 999);
-  if (invalidItem) {
-    return { error: `Позиция «${invalidItem.name}» не связана с актуальным SKU. Удалите её из корзины и добавьте заново.` };
+  const webasystItems = [];
+  for (const item of sourceItems) {
+    const quantity = positiveInteger(item?.quantity);
+    let sku_id = positiveInteger(item?.skuId);
+    const itemName = cleanText(item?.name, 180) || "без названия";
+    if (!Number.isSafeInteger(quantity) || quantity > 999) {
+      return { error: `Проверьте количество позиции «${itemName}».` };
+    }
+    // A nursery's article code is not a Webasyst numeric SKU ID.
+    // Resolve only against the exact product card and an unambiguous live offer.
+    if (!Number.isSafeInteger(sku_id) && item?.productUrl) {
+      const code = String(item?.skuId ?? "").trim();
+      if (code && code.length <= 160) {
+        try {
+          const { offers } = await readProductOffers(fetchImpl, item.productUrl, itemName);
+          const productId = positiveInteger(item?.productId);
+          const matches = offers.filter(offer =>
+            offer.sku === code &&
+            (!Number.isSafeInteger(productId) || positiveInteger(offer.productId) === productId) &&
+            (offer.count === null || offer.count >= quantity)
+          );
+          if (matches.length === 1) sku_id = positiveInteger(matches[0].skuId);
+        } catch {
+          // No guessing or automatic substitution when the live offer is unavailable.
+        }
+      }
+    }
+    if (!Number.isSafeInteger(sku_id)) {
+      return { error: `Позиция «${itemName}» не связана с актуальным SKU. Удалите её из корзины и добавьте заново.` };
+    }
+    webasystItems.push({ sku_id, quantity });
   }
-
-  const webasystItems = items.map(({ sku_id, quantity }) => ({ sku_id, quantity }));
 
   return {
     value: { name, phone, phoneDigits, settlement, address, email, comment, requestId, items: webasystItems },
@@ -318,7 +345,7 @@ export function createMobileApiRouter({ fetchImpl = fetch } = {}) {
       res.status(403).json({ error: "Оформление доступно только в приложении OnlyFlora." });
       return;
     }
-    const parsed = validateOrder(req.body);
+    const parsed = await validateOrder(req.body, fetchImpl);
     if (parsed.error) {
       res.status(400).json({ error: parsed.error });
       return;

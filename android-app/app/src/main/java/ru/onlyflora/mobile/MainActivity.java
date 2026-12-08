@@ -29,7 +29,7 @@ import android.widget.TextView;
 public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 1001;
     private static final String APP_HOST = "app.onlyflora.ru";
-    private static final String WEB_RESET_KEY = "web-profile-reset-1.0.5";
+    private static final String WEB_RESET_KEY = "web-profile-reset-1.0.6";
 
     private WebView webView;
     private View errorView;
@@ -135,7 +135,7 @@ public class MainActivity extends Activity {
                                 "await Promise.all(r.map(x=>x.unregister()));}}catch(e){}" +
                                 "try{if('caches'in window){const k=await caches.keys();" +
                                 "await Promise.all(k.map(x=>caches.delete(x)));}}catch(e){}" +
-                                "location.replace('https://app.onlyflora.ru/?source=android&v=10005');" +
+                                "location.replace('https://app.onlyflora.ru/?source=android&v=10006');" +
                                 "})()",
                         null);
             }

@@ -3,7 +3,7 @@ plugins {
 }
 
 def onlyFloraAppUrl = providers.gradleProperty("ONLYFLORA_APP_URL")
-        .orElse("https://app.onlyflora.ru/?source=android")
+        .orElse("https://app.onlyflora.ru/?source=android&v=10006")
         .get()
 def releaseKeystorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
 def releaseKeystorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
@@ -18,8 +18,8 @@ android {
         applicationId "ru.onlyflora.mobileapp"
         minSdk 24
         targetSdk 36
-        versionCode 10005
-        versionName "1.0.5"
+        versionCode 10006
+        versionName "1.0.6"
         buildConfigField "String", "APP_URL", "\"${onlyFloraAppUrl}\""
     }
 

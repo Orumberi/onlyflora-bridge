@@ -103,6 +103,20 @@ test("order endpoint validates required customer fields", async () => {
   assert.match((await response.json()).error, /Обновите страницу/);
 });
 
+test("order endpoint names the cart item with an invalid SKU", async () => {
+  const response = await fetch(`${baseUrl}/mobile/api/orders`, {
+    method: "POST",
+    headers: { origin: "https://app.onlyflora.ru", "content-type": "application/json" },
+    body: JSON.stringify({
+      requestId: "request_invalid_123456789", name: "Иван", phone: "+7 999 123-45-67",
+      settlement: "Химки", address: "ул. Центральная, д. 10",
+      items: [{ skuId: "SLB-2026-1", quantity: 1, name: "Бересклет европейский" }],
+    }),
+  });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Бересклет европейский.*актуальным SKU/);
+});
+
 test("order endpoint creates a Webasyst order and is idempotent", async () => {
   const payload = {
     requestId: "request_1234567890abcdef",

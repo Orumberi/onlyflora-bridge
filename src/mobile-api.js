@@ -58,14 +58,18 @@ function validateOrder(body) {
   const items = sourceItems.map((item) => ({
     sku_id: Number.parseInt(item?.skuId, 10),
     quantity: Number.parseInt(item?.quantity, 10),
+    name: cleanText(item?.name, 180) || "без названия",
   }));
-  if (items.some((item) => !Number.isSafeInteger(item.sku_id) || item.sku_id < 1 ||
-    !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 999)) {
-    return { error: "В корзине есть некорректная позиция." };
+  const invalidItem = items.find((item) => !Number.isSafeInteger(item.sku_id) || item.sku_id < 1 ||
+    !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 999);
+  if (invalidItem) {
+    return { error: `Позиция «${invalidItem.name}» не связана с актуальным SKU. Удалите её из корзины и добавьте заново.` };
   }
 
+  const webasystItems = items.map(({ sku_id, quantity }) => ({ sku_id, quantity }));
+
   return {
-    value: { name, phone, phoneDigits, settlement, address, email, comment, requestId, items },
+    value: { name, phone, phoneDigits, settlement, address, email, comment, requestId, items: webasystItems },
   };
 }
 

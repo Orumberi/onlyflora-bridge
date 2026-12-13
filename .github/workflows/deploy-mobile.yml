@@ -34,13 +34,13 @@ jobs:
         run: |
           set -euo pipefail
           source_url="https://onlyflora-mobile.silver-tapir-1656.chatgpt.site"
-          # OnlyFlora Mobile release 55 — nursery carousel
+          # OnlyFlora Mobile release 56 — checkout SKU repair
           mkdir -p public
           # Keep repository-only files (including the signed APK), then replace
           # the web application with the latest published OnlyFlora build.
           cp -R mobile-static/. public/
           files=(
-            app.js catalog-index.json index.html manifest.webmanifest nurseries-index.json
+            app.js cart-repair.js catalog-index.json index.html manifest.webmanifest nurseries-index.json
             offers-snapshot.json product-model.js styles.css sw.js variants.css
             assets/logo.svg assets/icon-192-v2.png assets/icon-192.png assets/icon-512-v2.png assets/icon-512.png
             assets/montserrat-regular.ttf assets/montserrat-bold.ttf
@@ -87,6 +87,7 @@ jobs:
           done
 
           node --check public/app.js
+          node --check public/cart-repair.js
           node --check public/product-model.js
           # Publish the production-signed Android APK at the stable URL.
           mkdir -p public/downloads

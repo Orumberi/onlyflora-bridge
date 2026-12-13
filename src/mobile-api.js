@@ -2,6 +2,7 @@ import express from "express";
 import { rateLimit } from "express-rate-limit";
 import { config } from "./config.js";
 import { toWebasystForm } from "./webasyst.js";
+import checkoutValidation from "./mobile-checkout-validation.cjs";
 
 const ONLYFLORA = "https://onlyflora.ru";
 const APP_ORIGIN = "https://app.onlyflora.ru";
@@ -48,11 +49,8 @@ function validateOrder(body) {
 
   if (honeypot) return { error: "Не удалось оформить заказ." };
   if (!/^[a-zA-Z0-9_-]{16,80}$/.test(requestId)) return { error: "Обновите страницу и повторите заказ." };
-  if (name.length < 2) return { error: "Укажите имя." };
-  if (phoneDigits.length < 10 || phoneDigits.length > 15) return { error: "Укажите корректный телефон." };
-  if (settlement.length < 2) return { error: "Укажите населённый пункт." };
-  if (address.length < 5) return { error: "Укажите адрес доставки." };
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Проверьте адрес электронной почты." };
+  const fieldErrors = checkoutValidation.validate(body);
+  if (Object.keys(fieldErrors).length) return { error: Object.values(fieldErrors)[0], fieldErrors };
   if (sourceItems.length < 1 || sourceItems.length > 30) return { error: "В заказе должно быть от 1 до 30 позиций." };
 
   const items = sourceItems.map((item) => ({
@@ -320,7 +318,7 @@ export function createMobileApiRouter({ fetchImpl = fetch } = {}) {
     }
     const parsed = validateOrder(req.body);
     if (parsed.error) {
-      res.status(400).json({ error: parsed.error });
+      res.status(400).json({ error: parsed.error, ...(parsed.fieldErrors ? { fieldErrors: parsed.fieldErrors } : {}) });
       return;
     }
     pruneCompletedOrders();

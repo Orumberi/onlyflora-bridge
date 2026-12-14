@@ -154,6 +154,66 @@
 
   installMobileCatalogueHotfix();
 
+  // Keep this small mobile-only correction independent of the pinned theme.css.
+  // Existing Shop-Script submit handlers, stock checks and desktop styles stay intact.
+  if (!document.getElementById("of-mobile-product-typography-20261214")) {
+    const style = document.createElement("style");
+    style.id = "of-mobile-product-typography-20261214";
+    style.textContent = `
+      @media (max-width: 640px) {
+        body #product-features,
+        body #product-features td,
+        body #product-features th,
+        body #product-features td :is(a, span, p) {
+          font-family: Montserrat, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif !important;
+          font-size: 15px !important;
+          font-weight: 400 !important;
+          line-height: 1.55 !important;
+          letter-spacing: normal !important;
+          color: #173a2b !important;
+          overflow-wrap: anywhere;
+        }
+        body #product-features td.name { font-weight: 500 !important; }
+        body #cart-form button.product_cart_button[data-of-cart-icon] {
+          display: inline-flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          gap: 8px !important;
+          box-sizing: border-box !important;
+          min-height: 52px !important;
+          height: auto !important;
+          max-width: 100% !important;
+          padding: 14px 18px !important;
+          border: 0 !important;
+          border-radius: 14px !important;
+          background: #008a3b !important;
+          color: #fff !important;
+          box-shadow: 0 4px 12px rgba(0, 100, 45, .12) !important;
+          font: 600 16px/1.3 Montserrat, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif !important;
+          text-transform: none !important;
+          letter-spacing: normal !important;
+          white-space: normal !important;
+        }
+        body #cart-form button.product_cart_button > span:not(.of-purchase-cart-icon) {
+          font: inherit !important;
+          text-transform: none !important;
+        }
+        body #cart-form button.product_cart_button .of-purchase-cart-icon {
+          position: static !important;
+          width: 20px !important;
+          height: 20px !important;
+          margin: 0 !important;
+          flex: 0 0 20px !important;
+        }
+        body #cart-form button.product_cart_button:focus-visible {
+          outline: 3px solid #78c99c !important;
+          outline-offset: 3px;
+        }
+      }
+    `;
+    document.head.append(style);
+  }
+
   if (existingModernRoot) {
     installMobileCartHotfix(existingModernRoot);
     return;

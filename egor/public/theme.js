@@ -160,7 +160,18 @@
     const style = document.createElement("style");
     style.id = "of-mobile-product-typography-20261214";
     style.textContent = `
-      @media (max-width: 640px) {
+      @media (max-width: 767px) {
+        /* The native list is the data source for the mobile grid, not a second view.
+           Outrank onlyflora-inner-app-v1 even when that style loads later. */
+        body.of-mobile-catalog-ready .product-list[data-of-mobile-built="1"] {
+          display: none !important;
+        }
+        body #product-features {
+          width: 100% !important;
+          min-width: 0 !important;
+          table-layout: fixed !important;
+          border-collapse: collapse;
+        }
         body #product-features,
         body #product-features td,
         body #product-features th,
@@ -171,9 +182,21 @@
           line-height: 1.55 !important;
           letter-spacing: normal !important;
           color: #173a2b !important;
-          overflow-wrap: anywhere;
+          white-space: normal !important;
+          word-break: normal !important;
+          overflow-wrap: break-word !important;
         }
-        body #product-features td.name { font-weight: 500 !important; }
+        body #product-features td,
+        body #product-features th {
+          padding: 12px 10px !important;
+          vertical-align: top !important;
+        }
+        body #product-features td.name {
+          width: 44% !important;
+          box-sizing: border-box !important;
+          font-weight: 500 !important;
+          overflow-wrap: normal !important;
+        }
         body #cart-form button.product_cart_button[data-of-cart-icon] {
           display: inline-flex !important;
           align-items: center !important;

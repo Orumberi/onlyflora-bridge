@@ -458,14 +458,16 @@ app.get("/oauth/authorize",oauthLimit,oauthAvailable,async(req,res)=>{
   if(!client||!client.redirects.includes(q.redirect_uri)) return res.status(400).send("Invalid OAuth client");
   const requestId=randomToken();
   await pool.query("INSERT INTO bridge_oauth_requests(id,data,expires) VALUES($1,$2::jsonb,now()+interval '10 minutes')",[digest(requestId),JSON.stringify({client_id:q.client_id,redirect_uri:q.redirect_uri,challenge:q.code_challenge,state:q.state})]);
-  res.cookie("deksad_oauth",requestId,{httpOnly:true,secure:true,sameSite:"lax",maxAge:600000,path:"/oauth/authorize"});
+  res.set("X-Frame-Options","DENY");
   res.set("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
   res.set("Referrer-Policy","no-referrer");
   res.type("html").send('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DekSad Bridge</title><style>body{background:#071a13;color:#eee;font:18px system-ui;max-width:420px;margin:12vh auto;padding:24px}input,button{box-sizing:border-box;width:100%;padding:14px;margin:10px 0;font:inherit}button{background:#dab46a;border:0;border-radius:8px}</style><h1>DekSad Bridge</h1><p>Разрешить ChatGPT читать и редактировать тексты сайта, просматривать проекты и восстанавливать резервные копии?</p><form method="post"><input type="hidden" name="request" value="'+escapeHtml(requestId)+'"><input type="password" name="password" autocomplete="current-password" required placeholder="Пароль админки DekSad"><button name="decision" value="allow">Разрешить доступ</button><button name="decision" value="deny" formnovalidate>Отказать</button></form></html>');
 });
 app.post("/oauth/authorize",oauthLimit,oauthAvailable,async(req,res)=>{
   const b=req.body;
-  if(typeof b.request!=="string"||!safeEqual(cookies(req).deksad_oauth||"",b.request)) return res.status(400).send("Invalid session");
+  if(req.get("origin")!==issuer || typeof b.request!=="string" || !/^[A-Za-z0-9_-]{43}$/.test(b.request)) return res.status(400).send("Invalid authorization request. Restart the connection.");
+  const pendingRequest=await pool.query("SELECT 1 FROM bridge_oauth_requests WHERE id=$1 AND expires>now()",[digest(b.request)]);
+  if(!pendingRequest.rowCount) return res.status(400).send("Expired authorization request. Restart the connection.");
   if(b.decision!=="deny" && (b.decision!=="allow"||!safeEqual(b.password||"",process.env.ADMIN_PASSWORD))) return res.status(401).send("Неверный пароль. Вернитесь назад и попробуйте снова.");
   const c=await pool.connect();
   try{
@@ -477,7 +479,7 @@ app.post("/oauth/authorize",oauthLimit,oauthAvailable,async(req,res)=>{
     if(b.decision==="deny") u.searchParams.set("error","access_denied");
     else {const code=randomToken();await c.query("INSERT INTO bridge_oauth_codes(id,data,expires) VALUES($1,$2::jsonb,now()+interval '2 minutes')",[digest(code),JSON.stringify(q)]);u.searchParams.set("code",code);}
     await c.query("COMMIT");
-    res.clearCookie("deksad_oauth",{path:"/oauth/authorize"});return res.redirect(303,u.toString());
+    return res.redirect(303,u.toString());
   }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
 });
 app.post("/oauth/token",oauthLimit,oauthAvailable,async(req,res)=>{

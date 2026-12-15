@@ -19,10 +19,22 @@ const upload = multer({
   },
 });
 
-const databaseUrl = process.env.DATABASE_URL || "";
+const databaseUrl = (process.env.DATABASE_URL || "").trim();
+const separateDb = Boolean(process.env.PGHOST && process.env.PGUSER && process.env.PGDATABASE && process.env.PGPASSWORD);
+function databaseOptions() {
+  if (separateDb) return {host: process.env.PGHOST, port: Number(process.env.PGPORT || 5432), user: process.env.PGUSER, database: process.env.PGDATABASE, password: process.env.PGPASSWORD};
+  // Legacy connection strings: split at the last @ so raw password punctuation does not alter the host.
+  const raw = databaseUrl.replace(/^@(?=postgres(?:ql)?:\/\/)/i, "");
+  const m = /^(postgres(?:ql)?:\/\/)([^:]+):([\s\S]*)@([a-zA-Z0-9.-]+):(\d+)\/([a-zA-Z0-9_-]+)$/.exec(raw);
+  if (m) {
+    const decode = value => { try { return decodeURIComponent(value); } catch { return value; } };
+    return {user: decode(m[2]), password: decode(m[3]), host: m[4], port: Number(m[5]), database: m[6]};
+  }
+  return {connectionString: raw};
+}
 let pool = null;
 let dbReady = false;
-let dbError = databaseUrl ? "Database is starting" : "DATABASE_URL is not configured";
+let dbError = (databaseUrl || separateDb) ? "Database is starting" : "DATABASE_URL is not configured";
 
 const defaultContent = {
   heroTitle: "Создаём атмосферу, в которой хочется остаться",
@@ -38,10 +50,10 @@ const defaultContent = {
 };
 
 async function initDb() {
-  if (!databaseUrl) return;
+  if (!databaseUrl && !separateDb) return;
   try {
     pool = new Pool({
-      connectionString: databaseUrl,
+      ...databaseOptions(),
       ssl: process.env.PGSSL === "disable" ? false : { rejectUnauthorized: false },
       max: 5,
       connectionTimeoutMillis: 5000,
@@ -156,7 +168,11 @@ function cleanText(v, max = 5000) {
 }
 
 app.get("/health", (_req, res) => {
-  res.status(dbReady ? 200 : 503).json({ ok: dbReady, database: dbReady, databaseError: dbReady ? null : dbError });
+  res.status(200).json({ ok: true, database: dbReady, databaseError: dbReady ? null : "Database unavailable; see server logs", adminConfigured: Boolean(process.env.ADMIN_PASSWORD && process.env.ADMIN_SECRET) });
+});
+
+app.get("/ready", (_req, res) => {
+  res.status(dbReady ? 200 : 503).json({ ready: dbReady });
 });
 
 app.get("/api/content", dbGuard, async (_req, res) => {

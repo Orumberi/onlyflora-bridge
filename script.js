@@ -28,7 +28,7 @@ async function loadProjects(){
     </article>`).join(''):'<div class="empty-card">Первые проекты скоро появятся здесь.</div>'
   }catch(e){}
 }
-function providerCard(x){const links=[];if(x.phone)links.push(`<a href="tel:${esc(x.phone.replace(/\s+/g,''))}">Позвонить</a>`);if(x.website)links.push(`<a href="${esc(x.website)}" target="_blank" rel="noopener">Сайт</a>`);if(x.social)links.push(`<a href="${x.social.startsWith('http')?esc(x.social):'#'}" ${x.social.startsWith('http')?'target="_blank" rel="noopener"':''}>${esc(x.social)}</a>`);return `<article class="provider-card"><div class="provider-top">${x.imageId?`<img class="provider-avatar" src="/media/${x.imageId}" alt="">`:'<div class="provider-avatar"></div>'}<div><div class="provider-meta">${esc(x.category)} · ${esc(x.city||'без города')}</div><h3>${esc(x.name)}</h3></div></div><p>${esc(x.description)}</p><div class="provider-links">${links.join('')}</div></article>`}
+function providerCard(x){const links=[];if(x.phone)links.push(`<a href="tel:${esc(x.phone.replace(/\s+/g,''))}">Позвонить</a>`);if(/^https?:\/\//i.test(x.website||''))links.push(`<a href="${esc(x.website)}" target="_blank" rel="noopener">Сайт</a>`);if(x.social)links.push(`<a href="${/^https?:\/\//i.test(x.social)?esc(x.social):'#'}" ${/^https?:\/\//i.test(x.social)?'target="_blank" rel="noopener"':''}>${esc(x.social)}</a>`);return `<article class="provider-card"><div class="provider-top">${x.imageId?`<img class="provider-avatar" src="/media/${x.imageId}" alt="">`:'<div class="provider-avatar"></div>'}<div><div class="provider-meta">${esc(x.category)} · ${esc(x.city||'без города')}</div><h3>${esc(x.name)}</h3></div></div><p>${esc(x.description)}</p><div class="provider-links">${links.join('')}</div></article>`}
 async function searchProviders(params=new URLSearchParams()){
   try{
     const xs=await getJSON('/api/providers?'+params.toString());
@@ -47,3 +47,21 @@ qs('#offerForm').addEventListener('submit',async e=>{
 });
 
 loadContent();loadProjects();searchProviders();
+async function loadDesign(){
+ try {
+  const d=await getJSON('/api/design'),root=document.documentElement;
+  for(const [key,css] of [['background','--bg'],['accent','--gold2'],['text','--ink']])if(/^#[0-9a-f]{6}$/i.test(d[key]||''))root.style.setProperty(css,d[key]);
+  const hero=qs('.hero');
+  if(d.hero_layout==='photo')hero.classList.add('hero-photo-layout');
+  if(/^[1-9][0-9]{0,17}$/.test(d.hero_image_id||'')){
+   hero.classList.add('hero-has-photo');
+   hero.style.setProperty('--hero-image','url("/media/'+d.hero_image_id+'")');
+   if(d.parallax && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+    let ticking=false;
+    const move=()=>{if(!ticking){ticking=true;requestAnimationFrame(()=>{hero.style.setProperty('--hero-shift',Math.min(window.scrollY*.22,160)+'px');ticking=false;});}};
+    window.addEventListener('scroll',move,{passive:true});move();
+   }
+  }
+ }catch(e){}
+}
+loadDesign();

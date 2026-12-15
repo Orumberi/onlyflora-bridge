@@ -69,6 +69,7 @@ async function initDb() {
       CREATE TABLE IF NOT EXISTS bridge_oauth_requests (id text PRIMARY KEY, data jsonb NOT NULL, expires timestamptz NOT NULL);
       CREATE TABLE IF NOT EXISTS bridge_oauth_codes (id text PRIMARY KEY, data jsonb NOT NULL, expires timestamptz NOT NULL);
       CREATE TABLE IF NOT EXISTS bridge_oauth_tokens (id text PRIMARY KEY, expires timestamptz NOT NULL);
+      CREATE TABLE IF NOT EXISTS bridge_oauth_refresh (id text PRIMARY KEY, client_id text NOT NULL, access_id text NOT NULL, expires timestamptz NOT NULL);
       CREATE TABLE IF NOT EXISTS bridge_content_history (
         id bigserial PRIMARY KEY,
         data jsonb NOT NULL,
@@ -419,7 +420,7 @@ const bridgeTools = [
   {name:"restore_content",description:"Restore a content backup after explicit confirmation; creates a new backup",inputSchema:{type:"object",properties:{id:{type:"string"},revision:{type:"string"}},required:["id","revision"],additionalProperties:false}}
 ];
 
-const issuer="https://orumberi-onlyflora-bridge-a00b.twc1.net";
+const issuer=process.env.DEKSAD_OAUTH_ISSUER || "https://orumberi-onlyflora-bridge-a00b.twc1.net";
 const resource=issuer+"/mcp";
 const oauthScope="deksad.manage";
 const digest=v=>crypto.createHash("sha256").update(v).digest("hex");
@@ -442,13 +443,13 @@ function oauthLimit(req,res,next) {
   next();
 }
 app.get(["/.well-known/oauth-protected-resource","/.well-known/oauth-protected-resource/mcp"],(_req,res)=>res.json({resource,authorization_servers:[issuer],scopes_supported:[oauthScope],bearer_methods_supported:["header"]}));
-app.get("/.well-known/oauth-authorization-server",(_req,res)=>res.json({issuer,authorization_endpoint:issuer+"/oauth/authorize",token_endpoint:issuer+"/oauth/token",registration_endpoint:issuer+"/oauth/register",response_types_supported:["code"],grant_types_supported:["authorization_code"],code_challenge_methods_supported:["S256"],token_endpoint_auth_methods_supported:["none"],scopes_supported:[oauthScope],authorization_response_iss_parameter_supported:true}));
+app.get("/.well-known/oauth-authorization-server",(_req,res)=>res.json({issuer,authorization_endpoint:issuer+"/oauth/authorize",token_endpoint:issuer+"/oauth/token",registration_endpoint:issuer+"/oauth/register",revocation_endpoint:issuer+"/oauth/revoke",response_types_supported:["code"],grant_types_supported:["authorization_code","refresh_token"],code_challenge_methods_supported:["S256"],token_endpoint_auth_methods_supported:["none"],scopes_supported:[oauthScope],authorization_response_iss_parameter_supported:true}));
 app.post("/oauth/register",oauthLimit,oauthAvailable,async(req,res)=>{
   const b=req.body;
-  if(!Array.isArray(b.redirect_uris)||!b.redirect_uris.length||b.redirect_uris.length>3||!b.redirect_uris.every(allowedRedirect)||(b.token_endpoint_auth_method && b.token_endpoint_auth_method!=="none")) return res.status(400).json({error:"invalid_client_metadata"});
+  if(!b || !Array.isArray(b.redirect_uris)||!b.redirect_uris.length||b.redirect_uris.length>3||!b.redirect_uris.every(allowedRedirect)||(b.token_endpoint_auth_method && b.token_endpoint_auth_method!=="none")) return res.status(400).json({error:"invalid_client_metadata"});
   const id=randomToken();
   await pool.query("INSERT INTO bridge_oauth_clients(id,redirects) VALUES($1,$2::jsonb)",[id,JSON.stringify(b.redirect_uris)]);
-  res.status(201).json({client_id:id,redirect_uris:b.redirect_uris,token_endpoint_auth_method:"none",grant_types:["authorization_code"],response_types:["code"]});
+  res.status(201).json({client_id:id,redirect_uris:b.redirect_uris,token_endpoint_auth_method:"none",grant_types:["authorization_code","refresh_token"],response_types:["code"]});
 });
 const escapeHtml=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 app.get("/oauth/authorize",oauthLimit,oauthAvailable,async(req,res)=>{
@@ -461,11 +462,11 @@ app.get("/oauth/authorize",oauthLimit,oauthAvailable,async(req,res)=>{
   res.set("X-Frame-Options","DENY");
   res.set("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
   res.set("Referrer-Policy","same-origin");
-  res.type("html").send('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DekSad Bridge</title><style>body{background:#071a13;color:#eee;font:18px system-ui;max-width:420px;margin:12vh auto;padding:24px}input,button{box-sizing:border-box;width:100%;padding:14px;margin:10px 0;font:inherit}button{background:#dab46a;border:0;border-radius:8px}</style><h1>DekSad Bridge</h1><p>Разрешить ChatGPT читать и редактировать тексты сайта, просматривать проекты и восстанавливать резервные копии?</p><form method="post"><input type="hidden" name="request" value="'+escapeHtml(requestId)+'"><input type="password" name="password" autocomplete="current-password" required placeholder="Пароль админки DekSad"><button name="decision" value="allow">Разрешить доступ</button><button name="decision" value="deny" formnovalidate>Отказать</button></form></html>');
+  res.type("html").send('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DekSad Bridge</title><style>body{background:#071a13;color:#eee;font:18px system-ui;max-width:420px;margin:12vh auto;padding:24px}input,button{box-sizing:border-box;width:100%;padding:14px;margin:10px 0;font:inherit}button{background:#dab46a;border:0;border-radius:8px}</style><h1>DekSad Bridge</h1><p>Разрешить ChatGPT читать и редактировать тексты сайта, просматривать проекты и восстанавливать резервные копии?</p><form method="post" action="/oauth/authorize"><input type="hidden" name="request" value="'+escapeHtml(requestId)+'"><input type="password" name="password" autocomplete="current-password" required placeholder="Пароль админки DekSad"><button name="decision" value="allow">Разрешить доступ</button><button name="decision" value="deny" formnovalidate>Отказать</button></form></html>');
 });
 app.post("/oauth/authorize",oauthLimit,oauthAvailable,async(req,res)=>{
   const b=req.body;
-  if((req.get("origin") && req.get("origin")!=="null" && req.get("origin")!==issuer) || (req.get("sec-fetch-site") && !["same-origin","none"].includes(req.get("sec-fetch-site"))) || typeof b.request!=="string" || !/^[A-Za-z0-9_-]{43}$/.test(b.request)) return res.status(400).send("Invalid authorization request. Restart the connection.");
+  if(!b || typeof b.request!=="string" || !/^[A-Za-z0-9_-]{43}$/.test(b.request) || (req.get("origin") && req.get("origin")!=="null" && req.get("origin")!==issuer)) return res.status(400).send("Invalid authorization request. Restart the connection.");
   const pendingRequest=await pool.query("SELECT 1 FROM bridge_oauth_requests WHERE id=$1 AND expires>now()",[digest(b.request)]);
   if(!pendingRequest.rowCount) return res.status(400).send("Expired authorization request. Restart the connection.");
   if(b.decision!=="deny" && (b.decision!=="allow"||!safeEqual(b.password||"",process.env.ADMIN_PASSWORD))) return res.status(401).send("Неверный пароль. Вернитесь назад и попробуйте снова.");
@@ -484,7 +485,8 @@ app.post("/oauth/authorize",oauthLimit,oauthAvailable,async(req,res)=>{
 });
 app.post("/oauth/token",oauthLimit,oauthAvailable,async(req,res)=>{
   const b=req.body;
-  if(b.grant_type!=="authorization_code"||typeof b.code!=="string"||typeof b.code_verifier!=="string"||!/^[A-Za-z0-9._~-]{43,128}$/.test(b.code_verifier)||(b.resource!==undefined&&b.resource!==resource)) return res.status(400).json({error:"invalid_request"});
+  if(b?.grant_type==="refresh_token") return refreshOAuth(b,res);
+  if(!b || b.grant_type!=="authorization_code"||typeof b.code!=="string"||typeof b.code_verifier!=="string"||!/^[A-Za-z0-9._~-]{43,128}$/.test(b.code_verifier)||(b.resource!==undefined&&b.resource!==resource)) return res.status(400).json({error:"invalid_request"});
   const c=await pool.connect();
   try{
     await c.query("BEGIN");
@@ -494,11 +496,39 @@ app.post("/oauth/token",oauthLimit,oauthAvailable,async(req,res)=>{
     const token=randomToken();
     await c.query("DELETE FROM bridge_oauth_codes WHERE id=$1",[digest(b.code)]);
     await c.query("INSERT INTO bridge_oauth_tokens(id,expires) VALUES($1,now()+interval '24 hours')",[digest(token)]);
+    const refresh=randomToken();
+    await c.query("INSERT INTO bridge_oauth_refresh(id,client_id,access_id,expires) VALUES($1,$2,$3,now()+interval '30 days')",[digest(refresh),q.client_id,digest(token)]);
     await c.query("COMMIT");
-    return res.json({access_token:token,token_type:"Bearer",expires_in:86400,scope:oauthScope});
+    return res.json({access_token:token,refresh_token:refresh,token_type:"Bearer",expires_in:86400,scope:oauthScope});
   }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
 });
 
+async function refreshOAuth(b,res) {
+  if(typeof b.refresh_token!=="string" || typeof b.client_id!=="string" || (b.resource!==undefined && b.resource!==resource) || (b.scope && b.scope!==oauthScope)) return res.status(400).json({error:"invalid_request"});
+  const c=await pool.connect();
+  try {
+    await c.query("BEGIN");
+    const {rows:[row]}=await c.query("DELETE FROM bridge_oauth_refresh WHERE id=$1 AND client_id=$2 AND expires>now() RETURNING access_id,expires",[digest(b.refresh_token),b.client_id]);
+    if(!row){await c.query("ROLLBACK");return res.status(400).json({error:"invalid_grant"});}
+    const token=randomToken(),refresh=randomToken();
+    await c.query("DELETE FROM bridge_oauth_tokens WHERE id=$1",[row.access_id]);
+    await c.query("INSERT INTO bridge_oauth_tokens(id,expires) VALUES($1,now()+interval '24 hours')",[digest(token)]);
+    await c.query("INSERT INTO bridge_oauth_refresh(id,client_id,access_id,expires) VALUES($1,$2,$3,$4)",[digest(refresh),b.client_id,digest(token),row.expires]);
+    await c.query("COMMIT");
+    return res.json({access_token:token,refresh_token:refresh,token_type:"Bearer",expires_in:86400,scope:oauthScope});
+  }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
+}
+app.post("/oauth/revoke",oauthLimit,oauthAvailable,async(req,res)=>{
+  const b=req.body;
+  if(!b || typeof b.token!=="string" || typeof b.client_id!=="string") return res.status(400).json({error:"invalid_request"});
+  const c=await pool.connect();
+  try {
+    await c.query("BEGIN");
+    const {rows}=await c.query("DELETE FROM bridge_oauth_refresh WHERE client_id=$1 AND (id=$2 OR access_id=$2) RETURNING access_id",[b.client_id,digest(b.token)]);
+    for(const row of rows) await c.query("DELETE FROM bridge_oauth_tokens WHERE id=$1",[row.access_id]);
+    await c.query("COMMIT");return res.sendStatus(200);
+  }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
+});
 async function bridgeAuth(req,res,next) {
   res.set("Cache-Control","no-store");
   const match=/^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.get("authorization")||"");
@@ -544,7 +574,7 @@ async function bridgeCall(name,args) {
 }
 app.post("/mcp",bridgeAuth,async(req,res)=>{
   const origin=req.get("origin");
-  if(origin && origin!=="https://chatgpt.com" && origin!=="https://chat.openai.com") return res.sendStatus(403);
+  if(origin && origin!=="https://chatgpt.com" && origin!=="https://chat.openai.com" && origin!==issuer) return res.sendStatus(403);
   const msg=req.body;
   if(!msg || msg.jsonrpc!=="2.0" || typeof msg.method!=="string" || Array.isArray(msg)) return res.status(400).json({jsonrpc:"2.0",id:null,error:{code:-32600,message:"Invalid request"}});
   if(msg.id===undefined) return res.sendStatus(202);

@@ -1,0 +1,43 @@
+name: DekSad Bridge integration
+on:
+  push:
+    branches: [deksad-bridge-v1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: bridge_test
+          POSTGRES_PASSWORD: bridge_test_only
+          POSTGRES_DB: bridge_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bridge_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://bridge_test:bridge_test_only@127.0.0.1:5432/bridge_test
+      PGSSL: disable
+      ADMIN_PASSWORD: test-password-only
+      ADMIN_SECRET: test-secret-only-never-production
+      DEKSAD_OAUTH_ISSUER: http://127.0.0.1:3000
+      PORT: 3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: node --check server.js
+      - run: |
+          node server.js > /tmp/deksad-test.log 2>&1 &
+          trap 'cat /tmp/deksad-test.log' EXIT
+          node tests/bridge-integration.cjs

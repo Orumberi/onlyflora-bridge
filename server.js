@@ -65,6 +65,12 @@ async function initDb() {
         updated_at timestamptz NOT NULL DEFAULT now()
       );
 
+      CREATE TABLE IF NOT EXISTS bridge_content_history (
+        id bigserial PRIMARY KEY,
+        data jsonb NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+
       CREATE TABLE IF NOT EXISTS media (
         id bigserial PRIMARY KEY,
         filename text NOT NULL,
@@ -397,6 +403,78 @@ app.delete("/api/admin/providers/:id", requireAdmin, dbGuard, async (req, res) =
   await pool.query("DELETE FROM providers WHERE id=$1", [req.params.id]);
   res.json({ ok:true });
 });
+
+
+/* DekSad Bridge v1: stateless MCP, separate bearer token, scoped tools. */
+const bridgeTools = [
+  {name:"status",description:"Read DekSad service status",inputSchema:{type:"object",properties:{},additionalProperties:false}},
+  {name:"get_content",description:"Read current site content and revision",inputSchema:{type:"object",properties:{},additionalProperties:false}},
+  {name:"list_projects",description:"Read project list",inputSchema:{type:"object",properties:{},additionalProperties:false}},
+  {name:"update_content",description:"Update selected existing content fields; automatically save previous revision. Requires current revision.",inputSchema:{type:"object",properties:{revision:{type:"string"},changes:{type:"object",additionalProperties:{type:"string"}}},required:["revision","changes"],additionalProperties:false}},
+  {name:"list_revisions",description:"List recent content backups",inputSchema:{type:"object",properties:{},additionalProperties:false}},
+  {name:"restore_content",description:"Restore a content backup after explicit confirmation; creates a new backup",inputSchema:{type:"object",properties:{id:{type:"string"},revision:{type:"string"}},required:["id","revision"],additionalProperties:false}}
+];
+function bridgeAuth(req,res,next) {
+  const token=process.env.DEKSAD_BRIDGE_TOKEN || "";
+  if(token.length<32) return res.status(503).json({error:"bridge_not_configured"});
+  if(!safeEqual(req.get("authorization") || "", "Bearer "+token)) {
+    res.set("WWW-Authenticate","Bearer");
+    return res.status(401).json({error:"unauthorized"});
+  }
+  res.set("Cache-Control","no-store");
+  next();
+}
+async function bridgeCall(name,args) {
+  if(name==="status") return {database:dbReady,adminConfigured:Boolean(process.env.ADMIN_PASSWORD && process.env.ADMIN_SECRET),version:"1.0.0"};
+  if(!dbReady) throw new Error("Database unavailable");
+  if(name==="get_content") {
+    const {rows}=await pool.query("SELECT data,updated_at::text AS revision FROM site_content WHERE id=1");
+    return rows[0];
+  }
+  if(name==="list_projects") return (await pool.query("SELECT id,title,category,description,image_id,published,sort_order FROM projects ORDER BY id DESC LIMIT 100")).rows;
+  if(name==="list_revisions") return (await pool.query("SELECT id::text,created_at FROM bridge_content_history ORDER BY id DESC LIMIT 50")).rows;
+  if(!["update_content","restore_content"].includes(name)) throw new Error("Unknown tool");
+  if(typeof args.revision!=="string") throw new Error("Current revision required");
+  if(name==="update_content") {
+    if(!args.changes || typeof args.changes!=="object" || Array.isArray(args.changes) || !Object.keys(args.changes).length) throw new Error("Changes required");
+    for(const [key,val] of Object.entries(args.changes)) if(!Object.hasOwn(defaultContent,key)||typeof val!=="string"||val.length>6000) throw new Error("Invalid content field");
+  }
+  if(name==="restore_content" && (typeof args.id!=="string" || !/^\d+$/.test(args.id))) throw new Error("Invalid backup ID");
+  const client=await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const {rows:[current]}=await client.query("SELECT data,updated_at::text AS revision FROM site_content WHERE id=1 FOR UPDATE");
+    if(current.revision!==args.revision) throw new Error("Revision conflict; read current content first");
+    let next;
+    if(name==="restore_content") {
+      const {rows:[backup]}=await client.query("SELECT data FROM bridge_content_history WHERE id=$1",[args.id]);
+      if(!backup) throw new Error("Backup not found");
+      next=backup.data;
+    } else next={...current.data,...args.changes};
+    const {rows:[saved]}=await client.query("INSERT INTO bridge_content_history(data) VALUES($1::jsonb) RETURNING id::text",[JSON.stringify(current.data)]);
+    const {rows:[updated]}=await client.query("UPDATE site_content SET data=$1::jsonb,updated_at=clock_timestamp() WHERE id=1 RETURNING updated_at::text AS revision",[JSON.stringify(next)]);
+    await client.query("COMMIT");
+    return {ok:true,backupId:saved.id,revision:updated.revision};
+  } catch(e) {await client.query("ROLLBACK");throw e;} finally {client.release();}
+}
+app.post("/mcp",bridgeAuth,async(req,res)=>{
+  const origin=req.get("origin");
+  if(origin && origin!=="https://chatgpt.com" && origin!=="https://chat.openai.com") return res.sendStatus(403);
+  const msg=req.body;
+  if(!msg || msg.jsonrpc!=="2.0" || typeof msg.method!=="string" || Array.isArray(msg)) return res.status(400).json({jsonrpc:"2.0",id:null,error:{code:-32600,message:"Invalid request"}});
+  if(msg.id===undefined) return res.sendStatus(202);
+  const send=result=>res.json({jsonrpc:"2.0",id:msg.id,result});
+  if(msg.method==="initialize") return send({protocolVersion:["2024-11-05","2025-03-26","2025-06-18"].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:"2025-03-26",capabilities:{tools:{}},serverInfo:{name:"DekSad Bridge",version:"1.0.0"}});
+  if(msg.method==="ping") return send({});
+  if(msg.method==="tools/list") return send({tools:bridgeTools});
+  if(msg.method==="tools/call") {
+    try {const value=await bridgeCall(msg.params?.name,msg.params?.arguments||{});return send({content:[{type:"text",text:JSON.stringify(value)}]});}
+    catch(e){const allowed=["Database unavailable","Unknown tool","Current revision required","Changes required","Invalid content field","Invalid backup ID","Revision conflict; read current content first","Backup not found"];return send({isError:true,content:[{type:"text",text:allowed.includes(e.message)?e.message:"Bridge operation failed; check server logs"}]});}
+  }
+  return res.json({jsonrpc:"2.0",id:msg.id,error:{code:-32601,message:"Method not found"}});
+});
+app.get("/mcp",bridgeAuth,(_req,res)=>res.sendStatus(405));
+app.delete("/mcp",bridgeAuth,(_req,res)=>res.sendStatus(405));
 
 app.get("/admin", (_req, res) => res.sendFile(path.join(__dirname, "admin.html")));
 app.get("/admin/", (_req, res) => res.sendFile(path.join(__dirname, "admin.html")));

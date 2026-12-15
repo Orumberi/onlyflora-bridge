@@ -72,6 +72,9 @@ async function initDb() {
       CREATE TABLE IF NOT EXISTS bridge_oauth_codes (id text PRIMARY KEY, data jsonb NOT NULL, expires timestamptz NOT NULL);
       CREATE TABLE IF NOT EXISTS bridge_oauth_tokens (id text PRIMARY KEY, expires timestamptz NOT NULL);
       CREATE TABLE IF NOT EXISTS bridge_oauth_refresh (id text PRIMARY KEY, client_id text NOT NULL, access_id text NOT NULL, expires timestamptz NOT NULL);
+      CREATE TABLE IF NOT EXISTS bridge_design (id smallint PRIMARY KEY CHECK(id=1), data jsonb NOT NULL DEFAULT '{}'::jsonb, updated_at timestamptz NOT NULL DEFAULT now());
+      INSERT INTO bridge_design(id) VALUES(1) ON CONFLICT DO NOTHING;
+      CREATE TABLE IF NOT EXISTS bridge_entity_history (id bigserial PRIMARY KEY, entity text NOT NULL, entity_id text NOT NULL, data jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
       CREATE TABLE IF NOT EXISTS bridge_content_history (
         id bigserial PRIMARY KEY,
         data jsonb NOT NULL,
@@ -563,16 +566,134 @@ async function bridgeAuth(req,res,next) {
   res.set("WWW-Authenticate",'Bearer resource_metadata="'+issuer+'/.well-known/oauth-protected-resource/mcp", scope="'+oauthScope+'"');
   return res.status(401).json({error:"unauthorized"});
 }
+
+const str={type:"string"}, idSchema={type:"string",pattern:"^[1-9][0-9]{0,17}$"};
+const projectFields={title:str,category:str,description:str,image_id:{anyOf:[idSchema,{type:"null"}]},sort_order:{type:"integer"},published:{type:"boolean"}};
+const providerFields={name:str,city:str,category:str,description:str,phone:str,email:str,website:str,social:str,image_id:{anyOf:[idSchema,{type:"null"}]},status:{type:"string",enum:["pending","published","rejected"]},featured:{type:"boolean"}};
+const designFields={background:str,accent:str,text:str,hero_image_id:{anyOf:[idSchema,{type:"null"}]},parallax:{type:"boolean"},hero_layout:{type:"string",enum:["split","photo"]}};
+function tool(name,description,properties={},required=[],readOnly=false){
+ return {name,description,inputSchema:{type:"object",properties,required,additionalProperties:false},annotations:{readOnlyHint:readOnly,destructiveHint:!readOnly,openWorldHint:false}};
+}
+const patchSchema=properties=>({type:"object",properties,additionalProperties:false,minProperties:1});
+bridgeTools.push(
+ tool("list_media","List uploaded photographs with IDs and public URLs",{},[],true),
+ tool("upload_photo","Upload a JPEG, PNG or WebP photograph as base64 (maximum 1 MB decoded); returns media ID",{filename:str,base64:str},["filename","base64"]),
+ tool("create_project","Create a draft portfolio project. Publish separately.",{fields:patchSchema(projectFields)},["fields"]),
+ tool("update_project","Edit a project using its current revision. Saves backup.",{id:idSchema,revision:str,changes:patchSchema(projectFields)},["id","revision","changes"]),
+ tool("list_providers","List organizer and provider records including moderation status",{},[],true),
+ tool("create_provider","Create a pending provider record. Publish separately.",{fields:patchSchema(providerFields)},["fields"]),
+ tool("update_provider","Edit or moderate an organizer using its current revision. Saves backup.",{id:idSchema,revision:str,changes:patchSchema(providerFields)},["id","revision","changes"]),
+ tool("get_design","Read current theme settings and revision",{},[],true),
+ tool("update_design","Change safe theme colors, hero photo, layout and parallax. Saves backup.",{revision:str,changes:patchSchema(designFields)},["revision","changes"]),
+ tool("list_entity_backups","List project, provider and design backups",{},[],true),
+ tool("restore_entity","Restore a project, provider or design backup after explicit confirmation",{backup_id:idSchema,revision:str},["backup_id","revision"])
+);
+const entityConfigs={
+ projects:{fields:projectFields,required:"title",defaults:{category:"Событие",description:"",image_id:null,sort_order:100,published:false}},
+ providers:{fields:providerFields,required:"name",defaults:{city:"",category:"Организатор",description:"",phone:"",email:"",website:"",social:"",image_id:null,status:"pending",featured:false}},
+ bridge_design:{fields:designFields}
+};
+const validId=v=>typeof v==="string"&&/^[1-9][0-9]{0,17}$/.test(v);
+function validatedPatch(entity,patch){
+ if(!patch||typeof patch!=="object"||Array.isArray(patch)||!Object.keys(patch).length)throw Error("Invalid fields");
+ const out={};
+ for(const [k,v] of Object.entries(patch)){
+  if(!Object.hasOwn(entityConfigs[entity].fields,k))throw Error("Invalid fields");
+  if(k==="image_id"||k==="hero_image_id"){if(v!==null&&!validId(v))throw Error("Invalid image ID");}
+  else if(["published","featured","parallax"].includes(k)){if(typeof v!=="boolean")throw Error("Invalid fields");}
+  else if(k==="sort_order"){if(!Number.isInteger(v)||Math.abs(v)>100000)throw Error("Invalid fields");}
+  else if(["background","accent","text"].includes(k)){if(typeof v!=="string"||!/^#[0-9a-fA-F]{6}$/.test(v))throw Error("Invalid color");}
+  else if(k==="hero_layout"){if(!["split","photo"].includes(v))throw Error("Invalid fields");}
+  else if(k==="status"){if(!["pending","published","rejected"].includes(v))throw Error("Invalid fields");}
+  else {if(typeof v!=="string"||v.length>(k==="description"?3000:300))throw Error("Invalid fields");if(["title","name"].includes(k)&&!v.trim())throw Error("Invalid fields");if(k==="website"&&v&&!/^https?:\/\//i.test(v))throw Error("Invalid website");if(k==="social"&&v&&!/^https?:\/\//i.test(v)&&!/^@[a-zA-Z0-9_.-]+$/.test(v))throw Error("Invalid website");}
+  out[k]=v;
+ }
+ return out;
+}
+async function checkImage(c,patch){
+ for(const k of ["image_id","hero_image_id"])if(patch[k]!=null && !(await c.query("SELECT 1 FROM media WHERE id=$1",[patch[k]])).rowCount)throw Error("Image not found");
+}
+async function createEntity(entity,fields){
+ const cfg=entityConfigs[entity],patch=validatedPatch(entity,fields);
+ if(!patch[cfg.required])throw Error("Invalid fields");
+ if(entity==="projects")patch.published=false;else patch.status="pending";
+ const data={...cfg.defaults,...patch},keys=Object.keys(data);
+ await checkImage(pool,data);
+ const {rows:[row]}=await pool.query("INSERT INTO "+entity+"("+keys.join(",")+") VALUES("+keys.map((_,i)=>"$"+(i+1)).join(",")+") RETURNING id::text,updated_at::text AS revision",Object.values(data));
+ return row;
+}
+async function editEntity(entity,id,revision,changes,backupId){
+ if(!Object.hasOwn(entityConfigs,entity)||!validId(id)||typeof revision!=="string")throw Error("Invalid fields");
+ const c=await pool.connect();
+ try{
+  await c.query("BEGIN");
+  const {rows:[current]}=await c.query("SELECT *,updated_at::text AS revision FROM "+entity+" WHERE id=$1 FOR UPDATE",[id]);
+  if(!current)throw Error("Record not found");
+  if(current.revision!==revision)throw Error("Revision conflict; read current content first");
+  let patch;
+  if(backupId){
+   const {rows:[backup]}=await c.query("SELECT data FROM bridge_entity_history WHERE id=$1 AND entity=$2 AND entity_id=$3",[backupId,entity,id]);
+   if(!backup)throw Error("Backup not found");
+   patch=backup.data;
+  }else patch=validatedPatch(entity,changes);
+  await checkImage(c,patch);
+  const old=entity==="bridge_design"?current.data:Object.fromEntries(Object.keys(entityConfigs[entity].fields).map(k=>[k,current[k]]));
+  const {rows:[saved]}=await c.query("INSERT INTO bridge_entity_history(entity,entity_id,data) VALUES($1,$2,$3::jsonb) RETURNING id::text",[entity,id,JSON.stringify(old)]);
+  let updated;
+  if(entity==="bridge_design"){
+   ({rows:[updated]}=await c.query("UPDATE bridge_design SET data=$1::jsonb,updated_at=clock_timestamp() WHERE id=1 RETURNING updated_at::text AS revision",[JSON.stringify(backupId?patch:{...current.data,...patch})]));
+  }else{
+   const keys=Object.keys(patch);
+   ({rows:[updated]}=await c.query("UPDATE "+entity+" SET "+keys.map((k,i)=>k+"=$"+(i+1)).join(",")+",updated_at=clock_timestamp() WHERE id=$"+(keys.length+1)+" RETURNING updated_at::text AS revision",[...Object.values(patch),id]));
+  }
+  await c.query("COMMIT");return {ok:true,id,revision:updated.revision,backupId:saved.id};
+ }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
+}
+async function extendedCall(name,args){
+ if(name==="list_media")return (await pool.query("SELECT id::text,filename,mime_type,size_bytes,created_at FROM media ORDER BY id DESC LIMIT 200")).rows.map(x=>({...x,url:issuer+"/media/"+x.id}));
+ if(name==="upload_photo"){
+  if(typeof args.filename!=="string"||!args.filename.trim()||args.filename.length>250||typeof args.base64!=="string"||args.base64.length>1398104||!/^[A-Za-z0-9+/]+={0,2}$/.test(args.base64))throw Error("Invalid image");
+  const bytes=Buffer.from(args.base64,"base64");
+  if(!bytes.length||bytes.length>1048576||bytes.toString("base64")!==args.base64)throw Error("Invalid image");
+  let mime;
+  if(bytes.length>4&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255&&bytes.at(-2)===255&&bytes.at(-1)===217)mime="image/jpeg";
+  else if(bytes.length>24&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))mime="image/png";
+  else if(bytes.length>16&&bytes.toString("ascii",0,4)==="RIFF"&&bytes.toString("ascii",8,12)==="WEBP")mime="image/webp";
+  else throw Error("Invalid image");
+  const {rows:[row]}=await pool.query("INSERT INTO media(filename,mime_type,bytes,size_bytes) VALUES($1,$2,$3,$4) RETURNING id::text",[args.filename,mime,bytes,bytes.length]);
+  return {...row,url:issuer+"/media/"+row.id};
+ }
+ if(name==="list_providers")return (await pool.query("SELECT *,updated_at::text AS revision FROM providers ORDER BY id DESC LIMIT 100")).rows;
+ if(name==="create_project")return createEntity("projects",args.fields);
+ if(name==="create_provider")return createEntity("providers",args.fields);
+ if(name==="update_project")return editEntity("projects",args.id,args.revision,args.changes);
+ if(name==="update_provider")return editEntity("providers",args.id,args.revision,args.changes);
+ if(name==="get_design")return (await pool.query("SELECT data,updated_at::text AS revision FROM bridge_design WHERE id=1")).rows[0];
+ if(name==="update_design")return editEntity("bridge_design","1",args.revision,args.changes);
+ if(name==="list_entity_backups")return (await pool.query("SELECT id::text,entity,entity_id,created_at FROM bridge_entity_history ORDER BY id DESC LIMIT 100")).rows;
+ if(name==="restore_entity"){
+  if(!validId(args.backup_id))throw Error("Invalid backup ID");
+  const {rows:[b]}=await pool.query("SELECT entity,entity_id FROM bridge_entity_history WHERE id=$1",[args.backup_id]);
+  if(!b)throw Error("Backup not found");
+  return editEntity(b.entity,b.entity_id,args.revision,null,args.backup_id);
+ }
+ throw Error("Unknown tool");
+}
+app.get("/api/design",dbGuard,async(_req,res)=>{
+ const {rows:[row]}=await pool.query("SELECT data FROM bridge_design WHERE id=1");
+ res.json(row?.data||{});
+});
+
 async function bridgeCall(name,args) {
-  if(name==="status") return {database:dbReady,adminConfigured:Boolean(process.env.ADMIN_PASSWORD && process.env.ADMIN_SECRET),version:"1.0.0"};
+  if(name==="status") return {database:dbReady,adminConfigured:Boolean(process.env.ADMIN_PASSWORD && process.env.ADMIN_SECRET),version:"1.1.0"};
   if(!dbReady) throw new Error("Database unavailable");
   if(name==="get_content") {
     const {rows}=await pool.query("SELECT data,updated_at::text AS revision FROM site_content WHERE id=1");
     return rows[0];
   }
-  if(name==="list_projects") return (await pool.query("SELECT id,title,category,description,image_id,published,sort_order FROM projects ORDER BY id DESC LIMIT 100")).rows;
+  if(name==="list_projects") return (await pool.query("SELECT id::text,title,category,description,image_id,published,sort_order,updated_at::text AS revision FROM projects ORDER BY id DESC LIMIT 100")).rows;
   if(name==="list_revisions") return (await pool.query("SELECT id::text,created_at FROM bridge_content_history ORDER BY id DESC LIMIT 50")).rows;
-  if(!["update_content","restore_content"].includes(name)) throw new Error("Unknown tool");
+  if(!["update_content","restore_content"].includes(name)) return extendedCall(name,args);
   if(typeof args.revision!=="string") throw new Error("Current revision required");
   if(name==="update_content") {
     if(!args.changes || typeof args.changes!=="object" || Array.isArray(args.changes) || !Object.keys(args.changes).length) throw new Error("Changes required");
@@ -603,12 +724,12 @@ app.post("/mcp",bridgeAuth,async(req,res)=>{
   if(!msg || msg.jsonrpc!=="2.0" || typeof msg.method!=="string" || Array.isArray(msg)) return res.status(400).json({jsonrpc:"2.0",id:null,error:{code:-32600,message:"Invalid request"}});
   if(msg.id===undefined) return res.sendStatus(202);
   const send=result=>res.json({jsonrpc:"2.0",id:msg.id,result});
-  if(msg.method==="initialize") return send({protocolVersion:["2024-11-05","2025-03-26","2025-06-18"].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:"2025-03-26",capabilities:{tools:{}},serverInfo:{name:"DekSad Bridge",version:"1.0.0"}});
+  if(msg.method==="initialize") return send({protocolVersion:["2024-11-05","2025-03-26","2025-06-18"].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:"2025-03-26",capabilities:{tools:{}},serverInfo:{name:"DekSad Bridge",version:"1.1.0"}});
   if(msg.method==="ping") return send({});
   if(msg.method==="tools/list") return send({tools:bridgeTools});
   if(msg.method==="tools/call") {
     try {const value=await bridgeCall(msg.params?.name,msg.params?.arguments||{});return send({content:[{type:"text",text:JSON.stringify(value)}]});}
-    catch(e){const allowed=["Database unavailable","Unknown tool","Current revision required","Changes required","Invalid content field","Invalid backup ID","Revision conflict; read current content first","Backup not found"];return send({isError:true,content:[{type:"text",text:allowed.includes(e.message)?e.message:"Bridge operation failed; check server logs"}]});}
+    catch(e){const allowed=["Database unavailable","Unknown tool","Current revision required","Changes required","Invalid content field","Invalid backup ID","Revision conflict; read current content first","Backup not found","Invalid fields","Invalid image ID","Invalid color","Invalid website","Image not found","Invalid image","Record not found"];return send({isError:true,content:[{type:"text",text:allowed.includes(e.message)?e.message:"Bridge operation failed; check server logs"}]});}
   }
   return res.json({jsonrpc:"2.0",id:msg.id,error:{code:-32601,message:"Method not found"}});
 });

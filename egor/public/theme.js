@@ -12,6 +12,178 @@
   // Run before the duplicate-loader guard: the pinned loader may have already
   // rendered the homepage with a root-link fallback for "Хвойные растения".
   installConiferNavigation();
+  installMobilePagination();
+
+  // The inline mobile renderer is a snapshot of the first native product page.
+  // Keep that view in sync and give it a loader independent of the hidden list's
+  // scroll position. This also runs when the pinned loader already built the UI.
+  function installMobilePagination() {
+    if (document.documentElement.dataset.ofMobilePagination === "1") return;
+    document.documentElement.dataset.ofMobilePagination = "1";
+    const mobile = window.matchMedia("(max-width: 767px)");
+    const states = new WeakMap();
+    const pagingSelector = ".lazyloading-paging, .paging-nav";
+    const text = node => (node?.textContent || "").replace(/\s+/g, " ").trim();
+    const nextPage = paging => {
+      const current = Number(text(paging?.querySelector("li.selected a"))) || 1;
+      return [...(paging?.querySelectorAll("a[href]") || [])].map(link => {
+        const url = new URL(link.getAttribute("href"), location.href);
+        return {url, page: Number(url.searchParams.get("page"))};
+      }).filter(item => item.url.origin === location.origin &&
+        item.url.pathname === location.pathname && item.page > current)
+        .sort((a, b) => a.page - b.page)[0]?.url.href || null;
+    };
+    const cardFor = row => {
+      const name = row.querySelector('.product_title, [itemprop="name"]');
+      const link = name?.closest("a[href]") || row.querySelector(".image a[href]");
+      if (!link) return null;
+      const card = document.createElement("article");
+      card.className = "of-mobile-card";
+      card.dataset.productId = row.dataset.productId;
+      const media = document.createElement("a");
+      media.className = "of-mobile-card-media";
+      media.href = link.href;
+      const original = row.querySelector('.image img, img[itemprop="image"], img');
+      if (original) {
+        const img = document.createElement("img");
+        img.src = original.getAttribute("data-src") || original.currentSrc || original.src;
+        img.alt = original.alt || text(name);
+        img.loading = "lazy";
+        media.append(img);
+        if (original.classList.contains("of-category-image-fallback") || original.dataset.ofFallbackApplied === "category") {
+          img.className = "is-category";
+          const badge = document.createElement("span");
+          badge.className = "of-mobile-card-badge";
+          badge.textContent = "Фото категории";
+          media.append(badge);
+        }
+      }
+      const body = document.createElement("div");
+      body.className = "of-mobile-card-body";
+      const title = document.createElement("a");
+      title.className = "of-mobile-card-title";
+      title.href = link.href;
+      title.textContent = text(name) || "Растение";
+      const price = document.createElement("div");
+      price.className = "of-mobile-card-price";
+      price.textContent = text(row.querySelector(".price")) || "Цена по запросу";
+      const choose = document.createElement("a");
+      choose.className = "of-mobile-card-button";
+      choose.href = link.href;
+      choose.textContent = "Выбрать";
+      body.append(title, price, choose);
+      card.append(media, body);
+      return card;
+    };
+    const sync = (source, catalog) => {
+      const rows = [...source.querySelectorAll(":scope > [data-product-id]")];
+      const cards = [...catalog.querySelectorAll(":scope > .of-mobile-card")];
+      const byHref = new Map(rows.map(row => {
+        const name = row.querySelector('.product_title, [itemprop="name"]');
+        return [(name?.closest("a[href]") || row.querySelector(".image a[href]"))?.href, row.dataset.productId];
+      }));
+      for (const card of cards) {
+        const id = byHref.get(card.querySelector("a[href]")?.href);
+        if (!card.dataset.productId && id) card.dataset.productId = id;
+      }
+      const known = new Set(cards.map(card => card.dataset.productId));
+      for (const row of rows) {
+        if (known.has(row.dataset.productId)) continue;
+        const card = cardFor(row);
+        if (card) { catalog.append(card); known.add(row.dataset.productId); }
+      }
+    };
+    const scan = () => {
+      if (!mobile.matches) return;
+      const source = document.querySelector('#product-list .product-list[data-of-mobile-built="1"]');
+      const holder = source?.closest("#product-list");
+      const catalog = holder?.querySelector(".of-mobile-catalog");
+      if (!source || !catalog) return;
+      // Shop-Script's automatic loader watches a now-hidden element. Stop only
+      // that scrolling loader; cart, filtering and product handlers stay intact.
+      if (window.jQuery?.fn?.lazyLoad) window.jQuery(window).lazyLoad("stop");
+      holder.classList.add("of-mobile-pagination-ready");
+      sync(source, catalog);
+      let state = states.get(source);
+      if (!state) {
+        const controls = document.createElement("div");
+        controls.className = "of-mobile-pagination";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "Ещё";
+        const status = document.createElement("p");
+        status.setAttribute("role", "status");
+        controls.append(button, status);
+        catalog.after(controls);
+        state = {button, status, controls, busy: false};
+        states.set(source, state);
+        button.addEventListener("click", async () => {
+          const paging = holder.querySelector(pagingSelector);
+          const url = nextPage(paging);
+          if (state.busy || !url) return;
+          state.busy = true;
+          button.disabled = true;
+          button.textContent = "Загрузка…";
+          status.textContent = "";
+          const abort = new AbortController();
+          const timeout = setTimeout(() => abort.abort(), 15000);
+          try {
+            const response = await fetch(url, {credentials: "same-origin", signal: abort.signal});
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            const page = new DOMParser().parseFromString(await response.text(), "text/html");
+            const rows = [...page.querySelectorAll("#product-list .product-list > [data-product-id]")];
+            if (!rows.length) throw new Error("Empty product page");
+            if (!source.isConnected) return;
+            const known = new Set([...source.children].map(row => row.dataset.productId));
+            const fresh = rows.filter(row => !known.has(row.dataset.productId));
+            if (!fresh.length) throw new Error("Repeated product page");
+            for (const row of fresh) {
+              row.querySelectorAll("script").forEach(script => script.remove());
+              source.append(document.importNode(row, true));
+            }
+            const next = page.querySelector(pagingSelector);
+            if (next) paging.replaceWith(document.importNode(next, true));
+            else paging.remove();
+            sync(source, catalog);
+            status.textContent = "Показано товаров: " + catalog.querySelectorAll(".of-mobile-card").length;
+          } catch {
+            status.textContent = "Не удалось загрузить товары. Нажмите «Ещё», чтобы повторить.";
+          } finally {
+            clearTimeout(timeout);
+            state.busy = false;
+            button.disabled = false;
+            button.textContent = "Ещё";
+            button.hidden = !nextPage(holder.querySelector(pagingSelector));
+          }
+        });
+      }
+      if (!state.busy) state.button.hidden = !nextPage(holder.querySelector(pagingSelector));
+    };
+    const style = document.createElement("style");
+    style.textContent = `
+      .of-mobile-pagination{display:none}
+      @media(max-width:767px){
+        .of-mobile-pagination-ready .lazyloading-paging,.of-mobile-pagination-ready .paging-nav,
+        .of-mobile-pagination-ready .lazyloading_holder,.of-mobile-pagination-ready .loading_holder{display:none!important}
+        .of-mobile-pagination{display:block;text-align:center;padding:20px 12px}
+        .of-mobile-pagination button{width:100%;min-height:48px;border:0;border-radius:14px;background:#087c3b;color:white;font:600 16px/1.3 Montserrat,Arial,sans-serif}
+        .of-mobile-pagination button:disabled{opacity:.65}
+        .of-mobile-pagination button[hidden]{display:none!important}
+        .of-mobile-pagination p{margin:10px 0;color:#355448;font-size:14px}
+      }`;
+    document.head.append(style);
+    let queued = false;
+    new MutationObserver(records => {
+      if (queued || !records.some(record => record.type === "attributes" ||
+        record.target.closest?.("#product-list") || [...record.addedNodes].some(node =>
+          node.nodeType === 1 && (node.matches?.("#product-list") || node.querySelector?.("#product-list"))))) return;
+      queued = true;
+      queueMicrotask(() => { queued = false; scan(); });
+    }).observe(document.documentElement, {subtree: true, childList: true, attributes: true, attributeFilter: ["data-of-mobile-built"]});
+    document.addEventListener("DOMContentLoaded", scan);
+    mobile.addEventListener("change", scan);
+    scan();
+  }
 
   function coniferCategoryHref(href, label, isCategoryCard, origin) {
     let url;

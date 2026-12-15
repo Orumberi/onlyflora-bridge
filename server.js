@@ -425,6 +425,18 @@ const resource=issuer+"/mcp";
 const oauthScope="deksad.manage";
 const digest=v=>crypto.createHash("sha256").update(v).digest("hex");
 const randomToken=()=>crypto.randomBytes(32).toString("base64url");
+function oauthLog(event, details={}) {
+  console.info("[deksad-oauth]", JSON.stringify({event,...details}));
+}
+const oauthRequestTag=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v)?digest(v).slice(0,12):null;
+app.use((req,res,next)=>{
+  if(req.path.startsWith("/oauth/")||req.path==="/mcp"){
+    const started=Date.now();
+    res.on("finish",()=>oauthLog("http",{method:req.method,path:req.path,status:res.statusCode,ms:Date.now()-started}));
+  }
+  next();
+});
+
 const allowedRedirect=v=>typeof v==="string" && /^https:\/\/chatgpt\.com\/(?:connector_platform_oauth_redirect|connector\/oauth\/[A-Za-z0-9_-]+)$/.test(v);
 function oauthAvailable(req,res,next) {
   res.set("Cache-Control","no-store");
@@ -459,6 +471,7 @@ app.get("/oauth/authorize",oauthLimit,oauthAvailable,async(req,res)=>{
   if(!client||!client.redirects.includes(q.redirect_uri)) return res.status(400).send("Invalid OAuth client");
   const requestId=randomToken();
   await pool.query("INSERT INTO bridge_oauth_requests(id,data,expires) VALUES($1,$2::jsonb,now()+interval '10 minutes')",[digest(requestId),JSON.stringify({client_id:q.client_id,redirect_uri:q.redirect_uri,challenge:q.code_challenge,state:q.state})]);
+  oauthLog("request_created",{tag:oauthRequestTag(requestId)});
   res.set("X-Frame-Options","DENY");
   res.set("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
   res.set("Referrer-Policy","same-origin");
@@ -467,19 +480,23 @@ app.get("/oauth/authorize",oauthLimit,oauthAvailable,async(req,res)=>{
 app.post("/oauth/authorize",oauthLimit,oauthAvailable,async(req,res)=>{
   const b=req.body;
   if(!b || typeof b.request!=="string" || !/^[A-Za-z0-9_-]{43}$/.test(b.request) || (req.get("origin") && req.get("origin")!=="null" && req.get("origin")!==issuer)) return res.status(400).send("Invalid authorization request. Restart the connection.");
-  const pendingRequest=await pool.query("SELECT 1 FROM bridge_oauth_requests WHERE id=$1 AND expires>now()",[digest(b.request)]);
-  if(!pendingRequest.rowCount) return res.status(400).send("Expired authorization request. Restart the connection.");
+  const tag=oauthRequestTag(b.request);
+  const pendingRequest=await pool.query("SELECT expires>now() AS active, floor(extract(epoch FROM (expires-now())))::int AS seconds_left FROM bridge_oauth_requests WHERE id=$1",[digest(b.request)]);
+  const pendingStatus=pendingRequest.rows[0];
+  oauthLog("request_lookup",{tag,found:!!pendingStatus,active:pendingStatus?.active??false,secondsLeft:pendingStatus?.seconds_left??null});
+  if(!pendingStatus?.active) return res.status(400).send("Expired authorization request. Restart the connection.");
   if(b.decision!=="deny" && (b.decision!=="allow"||!safeEqual(b.password||"",process.env.ADMIN_PASSWORD))) return res.status(401).send("Неверный пароль. Вернитесь назад и попробуйте снова.");
   const c=await pool.connect();
   try{
     await c.query("BEGIN");
     const {rows:[pending]}=await c.query("DELETE FROM bridge_oauth_requests WHERE id=$1 AND expires>now() RETURNING data",[digest(b.request)]);
-    if(!pending){await c.query("ROLLBACK");return res.status(400).send("Expired request");}
+    if(!pending){await c.query("ROLLBACK");oauthLog("request_consumed_or_expired",{tag});return res.status(400).send("Expired request");}
     const q=pending.data,u=new URL(q.redirect_uri);
     u.searchParams.set("state",q.state);u.searchParams.set("iss",issuer);
     if(b.decision==="deny") u.searchParams.set("error","access_denied");
     else {const code=randomToken();await c.query("INSERT INTO bridge_oauth_codes(id,data,expires) VALUES($1,$2::jsonb,now()+interval '2 minutes')",[digest(code),JSON.stringify(q)]);u.searchParams.set("code",code);}
     await c.query("COMMIT");
+    oauthLog("authorization_completed",{tag,decision:b.decision==="deny"?"deny":"allow"});
     return res.redirect(303,u.toString());
   }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
 });
@@ -499,6 +516,7 @@ app.post("/oauth/token",oauthLimit,oauthAvailable,async(req,res)=>{
     const refresh=randomToken();
     await c.query("INSERT INTO bridge_oauth_refresh(id,client_id,access_id,expires) VALUES($1,$2,$3,now()+interval '30 days')",[digest(refresh),q.client_id,digest(token)]);
     await c.query("COMMIT");
+    oauthLog("token_issued");
     return res.json({access_token:token,refresh_token:refresh,token_type:"Bearer",expires_in:86400,scope:oauthScope});
   }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
 });
@@ -607,5 +625,6 @@ app.use((err, _req, res, _next) => {
 
 app.listen(port, "0.0.0.0", () => {
   console.log(`DekSad listening on 0.0.0.0:${port}`);
+  oauthLog("diagnostics_enabled",{version:"1.0.1-diag"});
   initDb();
 });

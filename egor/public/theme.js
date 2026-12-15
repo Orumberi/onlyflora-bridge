@@ -9,6 +9,46 @@
   const existingModernRoot = document.getElementById("onlyflora-modern-home");
   if (!endpoint || (!onlyTestResource && !forcedOnlyTest)) return;
 
+  // Run before the duplicate-loader guard: the pinned loader may have already
+  // rendered the homepage with a root-link fallback for "Хвойные растения".
+  installConiferNavigation();
+
+  function coniferCategoryHref(href, label, isCategoryCard, origin) {
+    let url;
+    try { url = new URL(href, origin); } catch { return null; }
+    if (url.origin !== origin) return null;
+    const path = url.pathname.replace(/\/+$/, "");
+    const categoryPath = "/category/market/plants/hvoynye/";
+    if (path === "/market/plants/hvoynye" || path === categoryPath.slice(0, -1)) {
+      return categoryPath + url.search + url.hash;
+    }
+    if (isCategoryCard && !path && /^хвойные(?: растения)?$/i.test(label.trim())) {
+      return categoryPath;
+    }
+    return null;
+  }
+
+  function installConiferNavigation() {
+    if (document.documentElement.dataset.ofConiferNavigation === "1") return;
+    document.documentElement.dataset.ofConiferNavigation = "1";
+    const repair = root => {
+      const anchors = [...(root.querySelectorAll?.("a[href]") || [])];
+      if (root.matches?.("a[href]")) anchors.unshift(root);
+      for (const anchor of anchors) {
+        const href = coniferCategoryHref(anchor.getAttribute("href"), anchor.textContent || "",
+          anchor.matches(".of-category-card"), location.origin);
+        if (href && anchor.getAttribute("href") !== href) anchor.setAttribute("href", href);
+      }
+    };
+    repair(document);
+    new MutationObserver(records => {
+      for (const record of records) {
+        if (record.type === "attributes") repair(record.target);
+        else for (const node of record.addedNodes) if (node.nodeType === 1) repair(node);
+      }
+    }).observe(document.documentElement, {subtree: true, childList: true, attributes: true, attributeFilter: ["href"]});
+  }
+
   function installMobileCartHotfix(root) {
     if (!(root instanceof HTMLElement) || root.dataset.mobileCartHotfix === "1") return;
     root.dataset.mobileCartHotfix = "1";
@@ -539,7 +579,9 @@
   }
 
   function findCategory(label, image) {
-    const href = findLink([label], "/");
+    const href = label === "Хвойные растения"
+      ? "/category/market/plants/hvoynye/"
+      : findLink([label], "/");
     return { label, href, image: assetUrl(image) };
   }
 

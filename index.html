@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#061812">
 <link rel="canonical" href="https://deksad.ru/">
 <link rel="icon" href="assets/deksad-logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=1.1.1-editorial">
 </head>
 <body>
 <header class="site-header">
@@ -23,7 +23,7 @@
     <a href="#about">О нас</a>
     <a class="nav-cta" href="#contact">Связаться</a>
   </nav>
-  <button class="menu-btn" id="menuBtn" aria-label="Открыть меню" aria-expanded="false"><span></span><span></span></button>
+  <button class="menu-btn" id="menuBtn" aria-label="Открыть меню" aria-expanded="false" aria-controls="nav"><span></span><span></span></button>
 </header>
 
 <main id="top">
@@ -32,14 +32,24 @@
     <div class="hero-logo-wrap reveal"><img src="assets/deksad-logo.svg" alt="DekSad — Event Organization & Floral Design" class="hero-logo"></div>
     <div class="hero-copy reveal">
       <p class="eyebrow">EVENT ORGANIZATION · FLORAL DESIGN</p>
-      <h1 data-content="heroTitle">Создаём атмосферу, в которой хочется остаться</h1>
+      <h1 data-content="heroTitle"><span class="hero-title-standard">Создаём атмосферу, в которой хочется остаться</span><span class="hero-title-editorial"><span>Атмосфера,</span><em>в которой хочется<br>остаться</em></span></h1>
       <p class="lead" data-content="heroLead">Флористика, декор и организация событий — как единая история, собранная вокруг вас.</p>
       <div class="hero-actions">
         <a class="btn primary" href="#portfolio">Смотреть работы</a>
         <a class="btn ghost" href="#contact">Обсудить событие</a>
       </div>
     </div>
-    <a class="scroll-cue" href="#services">↓</a>
+    <nav class="hero-editorial-links" aria-label="Направления DekSad">
+      <a href="#floristry">Флористика</a>
+      <a href="#events">События</a>
+      <a href="#decor">Декор</a>
+      <a href="#directory">Организаторы</a>
+    </nav>
+    <div class="hero-editorial-actions">
+      <a class="btn primary" href="#contact">Обсудить проект <span aria-hidden="true">↗</span></a>
+      <a class="btn ghost" href="#portfolio">Портфолио</a>
+    </div>
+    <a class="scroll-cue" href="#services" aria-label="К услугам">↓</a>
   </section>
 
   <section class="section intro" id="services">
@@ -50,9 +60,9 @@
     </div>
     <div class="service-grid">
       <article class="service-card reveal"><span>01</span><h3>Свадьбы</h3><p>Концепция, церемония, банкет, флористика и детали в одном визуальном языке.</p></article>
-      <article class="service-card reveal"><span>02</span><h3>Флористика</h3><p>Живые композиции с естественным ростом растений, воздухом и выразительным силуэтом.</p></article>
-      <article class="service-card reveal"><span>03</span><h3>Декор</h3><p>Текстиль, сервировка, предметы и пространство, которые поддерживают общую идею.</p></article>
-      <article class="service-card reveal"><span>04</span><h3>События</h3><p>От камерного ужина до большого события — с вниманием к сценарию, эстетике и гостям.</p></article>
+      <article class="service-card reveal" id="floristry"><span>02</span><h3>Флористика</h3><p>Живые композиции с естественным ростом растений, воздухом и выразительным силуэтом.</p></article>
+      <article class="service-card reveal" id="decor"><span>03</span><h3>Декор</h3><p>Текстиль, сервировка, предметы и пространство, которые поддерживают общую идею.</p></article>
+      <article class="service-card reveal" id="events"><span>04</span><h3>События</h3><p>От камерного ужина до большого события — с вниманием к сценарию, эстетике и гостям.</p></article>
     </div>
   </section>
 
@@ -139,6 +149,6 @@
   </form>
 </dialog>
 
-<script src="script.js" defer></script>
+<script src="script.js?v=1.1.1-editorial" defer></script>
 </body>
 </html>

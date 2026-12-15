@@ -14,7 +14,19 @@ async function getJSON(url,opt){const r=await fetch(url,opt);const d=await r.jso
 async function loadContent(){
   try{
     const {data}=await getJSON('/api/content');
-    qsa('[data-content]').forEach(el=>{const k=el.dataset.content;if(data?.[k])el.textContent=data[k]});
+    qsa('[data-content]').forEach(el=>{
+      const k=el.dataset.content;if(!data?.[k])return;
+      if(k==='heroTitle'){
+        const standard=el.querySelector('.hero-title-standard');
+        const editorial=el.querySelector('.hero-title-editorial');
+        if(!standard||!editorial){el.textContent=data[k];return;}
+        standard.textContent=data[k];
+        if(!/^Создаём атмосферу, в которой хочется остаться[.!]?$/.test(data[k]) &&
+           !/^Атмосфера, в которой хочется остаться[.!]?$/.test(data[k])){
+          editorial.textContent=data[k];
+        }
+      }else el.textContent=data[k];
+    });
     if(data?.contactEmail){qs('#contactEmail').textContent=data.contactEmail;qs('#contactEmail').href='mailto:'+data.contactEmail}
     if(data?.contactPhone){const p=qs('#contactPhone');p.textContent=data.contactPhone;p.href='tel:'+data.contactPhone.replace(/\s+/g,'');p.classList.remove('hidden')}
   }catch(e){}
@@ -56,6 +68,15 @@ async function loadDesign(){
   if(/^[1-9][0-9]{0,17}$/.test(d.hero_image_id||'')){
    hero.classList.add('hero-has-photo');
    hero.style.setProperty('--hero-image','url("/media/'+d.hero_image_id+'")');
+   // The approved winter photograph is the original portrait composition, not the mockup.
+   const mobileImage=String(d.hero_image_id)==='1'?'/assets/hero-winter-mobile.webp':'/media/'+d.hero_image_id;
+   hero.style.setProperty('--mobile-hero-image','url("'+mobileImage+'")');
+   if(String(d.hero_image_id)==='1')hero.classList.add('hero-original-winter');
+   if(d.hero_layout==='photo'){
+    document.body.classList.add('has-editorial-hero');
+    const syncHeader=()=>document.body.classList.toggle('header-scrolled',window.scrollY>32);
+    window.addEventListener('scroll',syncHeader,{passive:true});syncHeader();
+   }
    if(d.parallax && !matchMedia('(prefers-reduced-motion: reduce)').matches){
     let ticking=false;
     const move=()=>{if(!ticking){ticking=true;requestAnimationFrame(()=>{hero.style.setProperty('--hero-shift',Math.min(window.scrollY*.22,160)+'px');ticking=false;});}};
@@ -65,3 +86,4 @@ async function loadDesign(){
  }catch(e){}
 }
 loadDesign();
+

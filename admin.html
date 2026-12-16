@@ -26,6 +26,7 @@
     <nav class="nav">
       <button data-view="dashboard" class="active">Обзор</button>
       <button data-view="content">Сайт</button>
+      <button data-view="design">Дизайн</button>
       <button data-view="projects">Проекты</button>
       <button data-view="providers">Организаторы</button>
       <button data-view="requests">Заявки</button>
@@ -53,6 +54,20 @@
         <div class="field"><label>Telegram / соцсеть</label><input name="telegram"></div>
         <div class="field"><label>Основной город</label><input name="city"></div>
         <div class="field full"><button class="btn" type="submit">Сохранить изменения</button></div>
+      </form>
+    </section>
+
+    <section id="view-design" class="view hidden">
+      <form id="designForm" class="card form-grid">
+        <div class="field full"><label for="heroImageSelect">Главная фотография</label><select name="hero_image_id" id="heroImageSelect"><option value="">Встроенная зимняя фотография</option></select></div>
+        <div class="field full"><img id="heroPreview" alt="Предпросмотр главной фотографии" style="max-width:100%;max-height:380px;object-fit:contain;display:none;border-radius:12px"></div>
+        <div class="field full"><label>Или загрузить новую фотографию</label><input name="imageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></div>
+        <div class="field"><label>Композиция главной</label><select name="hero_layout"><option value="photo">Фотография</option><option value="split">Логотип и текст</option></select></div>
+        <div class="field"><label><input name="parallax" type="checkbox"> Параллакс</label></div>
+        <div class="field"><label>Фон</label><input type="color" name="background" value="#071a13"></div>
+        <div class="field"><label>Акцент</label><input type="color" name="accent" value="#d6be91"></div>
+        <div class="field"><label>Текст</label><input type="color" name="text" value="#f5efe3"></div>
+        <div class="field full"><button type="submit" class="btn" disabled>Сохранить дизайн</button><p id="designMsg" role="status"></p><a href="https://deksad.ru/" target="_blank" rel="noopener">Открыть витрину</a></div>
       </form>
     </section>
 
@@ -103,7 +118,7 @@ function showApp(){$('#login').classList.add('hidden');$('#app').classList.remov
 $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({password:$('#password').value})});showApp()}catch(err){$('#loginMsg').textContent='Не вошло: '+err.message;$('#loginMsg').classList.remove('hidden')}})
 $('#logout').onclick=async()=>{await api('/api/admin/logout',{method:'POST',body:'{}'}).catch(()=>{});showLogin()}
 $$('.nav button').forEach(b=>b.onclick=()=>openView(b.dataset.view));
-async function openView(name){$$('.view').forEach(v=>v.classList.add('hidden'));$('#view-'+name).classList.remove('hidden');$$('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name));$('#title').textContent={dashboard:'Обзор',content:'Сайт',projects:'Проекты',providers:'Организаторы',requests:'Заявки',media:'Фото'}[name];if(name==='dashboard')loadStats();if(name==='content')loadContent();if(name==='projects')loadProjects();if(name==='providers')loadProviders('published');if(name==='requests')loadRequests();if(name==='media')loadMedia()}
+async function openView(name){$$('.view').forEach(v=>v.classList.add('hidden'));$('#view-'+name).classList.remove('hidden');$$('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name));$('#title').textContent={dashboard:'Обзор',content:'Сайт',design:'Дизайн',projects:'Проекты',providers:'Организаторы',requests:'Заявки',media:'Фото'}[name];if(name==='dashboard')loadStats();if(name==='content')loadContent();if(name==='design')loadDesignAdmin();if(name==='projects')loadProjects();if(name==='providers')loadProviders('published');if(name==='requests')loadRequests();if(name==='media')loadMedia()}
 async function loadStats(){const s=await api('/api/admin/stats');$('#stats').innerHTML=[['Проекты',s.projects],['Организаторы',s.providers],['Новые заявки',s.pending],['Фото',s.media]].map(x=>'<div class="card stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('')}
 async function loadContent(){const x=await api('/api/content');for(const [k,v] of Object.entries(x.data||{})){const el=$('#contentForm [name="'+k+'"]');if(el)el.value=v||''}}
 $('#contentForm').addEventListener('submit',async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));await api('/api/admin/content',{method:'PUT',body:JSON.stringify(data)});alert('Сохранено')})
@@ -123,6 +138,41 @@ window.reject=async id=>{const xs=await api('/api/admin/providers?status=pending
 $('#mediaForm').addEventListener('submit',async e=>{e.preventDefault();const fd=new FormData();fd.append('file',$('#mediaFile').files[0]);const x=await api('/api/admin/media',{method:'POST',body:fd});$('#mediaMsg').textContent='Загружено. ID фотографии: '+x.id;$('#mediaMsg').classList.remove('hidden');e.target.reset();loadMedia()})
 async function loadMedia(){const xs=await api('/api/admin/media');$('#mediaGrid').innerHTML=xs.map(x=>'<div class="media-item"><img src="/media/'+x.id+'"><div>ID '+x.id+' · '+esc(x.filename)+'</div></div>').join('')}
 function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
+
+let designRevision=null;
+const designForm=$('#designForm'), heroSelect=$('#heroImageSelect'), designMsg=$('#designMsg');
+function previewHero(){const id=heroSelect.value;const img=$('#heroPreview');img.src=id?'/media/'+encodeURIComponent(id):'/assets/hero-winter-mobile.webp';img.style.display='block';}
+heroSelect.addEventListener('change',previewHero);
+async function loadDesignAdmin(){
+ designRevision=null;designForm.querySelector('button').disabled=true;designMsg.textContent='Загрузка…';
+ try{
+  const [x,media]=await Promise.all([api('/api/admin/design'),api('/api/admin/media')]);
+  const d=x.data||{};
+  heroSelect.replaceChildren(new Option('Встроенная зимняя фотография',''));
+  for(const item of media)heroSelect.add(new Option(item.filename+' · '+item.id,String(item.id)));
+  if(d.hero_image_id&&!Array.from(heroSelect.options).some(o=>o.value===String(d.hero_image_id)))heroSelect.add(new Option('Текущая фотография · '+d.hero_image_id,String(d.hero_image_id)));
+  heroSelect.value=d.hero_image_id?String(d.hero_image_id):'';
+  designForm.elements.hero_layout.value=d.hero_layout==='split'?'split':'photo';
+  designForm.elements.parallax.checked=d.parallax!==false;
+  for(const [key,value] of Object.entries({background:'#071a13',accent:'#d6be91',text:'#f5efe3'}))designForm.elements[key].value=/^#[0-9a-f]{6}$/i.test(d[key]||'')?d[key]:value;
+  designForm.elements.imageFile.value='';previewHero();designRevision=x.revision;designMsg.textContent='';designForm.querySelector('button').disabled=!designRevision;
+ }catch(e){designMsg.textContent='Не удалось загрузить настройки: '+e.message;}
+}
+designForm.addEventListener('submit',async e=>{
+ e.preventDefault();if(!designRevision)return;const btn=designForm.querySelector('button');btn.disabled=true;designMsg.textContent='Сохранение…';
+ try{
+  const data=Object.fromEntries(new FormData(designForm));let id=data.hero_image_id||null;
+  if(designForm.elements.imageFile.files[0]){
+   const fd=new FormData();fd.append('file',designForm.elements.imageFile.files[0]);
+   const uploaded=await api('/api/admin/media',{method:'POST',body:fd});id=String(uploaded.id);
+  }
+  const changes={hero_image_id:id,hero_layout:data.hero_layout,parallax:designForm.elements.parallax.checked,background:data.background,accent:data.accent,text:data.text};
+  await api('/api/admin/design',{method:'PUT',body:JSON.stringify({revision:designRevision,changes})});
+  await loadDesignAdmin();designMsg.textContent='Дизайн сохранён. Обновите витрину; при доступном API изменения появятся на сайте.';
+ }catch(e){designMsg.textContent='Не сохранено: '+e.message;}
+ finally{btn.disabled=!designRevision;}
+});
+
 api('/api/admin/session').then(s=>s.authenticated?showApp():showLogin()).catch(showLogin)
 </script>
 </body></html>

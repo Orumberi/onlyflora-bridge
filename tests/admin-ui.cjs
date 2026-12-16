@@ -1,0 +1,61 @@
+const {chromium}=require('playwright');
+const fs=require('fs');const assert=require('node:assert/strict');
+(async()=>{
+const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+const page=await browser.newPage({viewport:{width:393,height:873},isMobile:true,hasTouch:true});
+const card={id:'1',name:'DekSad',city:'Москва',category:'Организатор',status:'published',description:'Организация мероприятий',phone:'',email:'',website:'https://deksad.ru',social:'',featured:false,imageId:'2'};
+const project={id:'3',title:'Проект',category:'Свадьба',description:'Фото проекта',published:true,sortOrder:100,imageId:'2'};
+let updates=[];let records=[card,{...card,id:'5',name:'Черновик',status:'pending'}];let posts=0;
+await page.route('http://test.local/**',async route=>{
+ const req=route.request(),u=new URL(req.url()),p=u.pathname,m=req.method();
+ if(p==='/admin')return route.fulfill({contentType:'text/html',body:fs.readFileSync('admin.html','utf8')});
+ const ok=(v)=>route.fulfill({json:v});
+ if(p==='/api/admin/session')return ok({authenticated:true});
+ if(p==='/api/admin/stats')return ok({projects:1,providers:2,pending:1,media:2});
+ if(p==='/api/admin/media'&&m==='GET')return ok([{id:'2',filename:'deksad-logo.webp'},{id:'4',filename:'project.jpg'}]);
+ if(p==='/api/admin/media'&&m==='POST'){posts++;return ok({id:'9'})}
+ if(p==='/api/admin/projects'&&m==='GET')return ok([project]);
+ if(p==='/api/admin/providers'&&m==='GET')return ok(records.filter(x=>!u.searchParams.get('status')||x.status===u.searchParams.get('status')));
+ if(p==='/api/admin/providers'&&m==='POST'){records.push({id:'6',...req.postDataJSON()});return ok({id:'6'})}
+ if(m==='PUT'){updates.push({p,data:req.postDataJSON()});let x=records.find(x=>p.endsWith('/'+x.id));if(x)Object.assign(x,req.postDataJSON());return ok({ok:true})}
+ return route.fulfill({status:200,body:''});
+});
+await page.goto('http://test.local/admin');
+await page.getByRole('button',{name:'Организаторы',exact:true}).click();
+await page.locator('#providersList h3').filter({hasText:'DekSad'}).waitFor();
+assert(await page.locator('#providerForm').isHidden());
+await page.locator('#providersList .row').filter({has:page.getByRole('heading',{name:'DekSad',exact:true})}).getByRole('button',{name:'Редактировать'}).click();
+await page.getByRole('heading',{name:'Редактирование: DekSad'}).waitFor();
+await page.locator('#providerForm button[type=submit]').waitFor({state:'visible'});
+assert.equal(await page.locator('#providerForm [name=description]').inputValue(),'Организация мероприятий');
+await page.locator('#providerImage').selectOption('4');
+await page.locator('#providerForm [name=description]').fill('Проверка сохранения');
+await page.locator('#providerForm button[type=submit]').click();
+await page.getByText('Изменения сохранены.').waitFor();
+assert.equal(updates[0].p,'/api/admin/providers/1');assert.equal(updates[0].data.imageId,'4');assert.equal(updates[0].data.description,'Проверка сохранения');
+assert.equal(await page.locator('#providersList h3').count(),2);
+await page.locator('#providerFilter').selectOption('pending');
+await page.locator('#providersList h3').filter({hasText:'Черновик'}).waitFor();
+await page.waitForFunction(()=>document.querySelectorAll('#providersList h3').length===1);
+await page.getByRole('button',{name:'Заявки',exact:true}).click();
+await page.locator('#requestsList').getByRole('button',{name:'Опубликовать'}).click();
+await page.getByText('Новых заявок нет.').waitFor();
+assert.equal(updates[1].p,'/api/admin/providers/5');assert.equal(updates[1].data.status,'published');
+await page.getByRole('button',{name:'Проекты',exact:true}).click();
+await page.locator('#projectsList').getByRole('button',{name:'Редактировать'}).click();
+await page.getByRole('heading',{name:'Редактирование: Проект'}).waitFor();
+await page.locator('#projectImage').selectOption('2');
+await page.locator('#projectForm button[type=submit]').click();
+await page.getByText('Изменения сохранены.').waitFor();
+assert.equal(updates[2].p,'/api/admin/projects/3');
+await page.getByRole('button',{name:'Организаторы',exact:true}).click();
+await page.locator('#newProvider').click();
+await page.locator('#providerForm [name=name]').fill('Test');
+await page.locator('#providerImageFile').setInputFiles({name:'logo.webp',mimeType:'image/webp',buffer:Buffer.from('test')});
+await page.locator('#providerForm button[type=submit]').click();
+await page.getByText('Карточка добавлена.').waitFor();
+assert.equal(posts,1);assert.equal(records.at(-1).imageId,'9');
+assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile horizontal overflow');
+console.log('PASS: list-first, string IDs, edit/save, choose existing photo, moderation, project edit, upload, create, mobile width');
+await browser.close();
+})().catch(e=>{console.error(e);process.exit(1)});

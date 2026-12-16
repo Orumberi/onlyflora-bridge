@@ -9,6 +9,16 @@
 .login{min-height:100svh;display:grid;place-items:center;padding:24px}.login-card{width:min(430px,100%);padding:32px;border:1px solid var(--line);border-radius:24px;background:var(--panel)}.login-card img{width:92px;height:92px;border-radius:50%;display:block;margin:0 auto 18px}.login-card h1{text-align:center;font:400 34px Georgia,serif}.login-card input{width:100%;padding:15px;border-radius:12px;border:1px solid var(--line);background:#06150f;color:#fff}.login-card button{width:100%;margin-top:12px}
 .app{display:grid;grid-template-columns:230px 1fr;min-height:100svh}.side{padding:24px 16px;border-right:1px solid var(--line);position:sticky;top:0;height:100svh}.brand{display:flex;align-items:center;gap:12px;font:400 25px Georgia,serif;margin:0 8px 26px}.brand img{width:44px;height:44px;border-radius:50%}.nav button{display:block;width:100%;text-align:left;padding:13px 14px;margin:5px 0;border:0;border-radius:12px;background:transparent;color:var(--muted)}.nav button.active,.nav button:hover{background:#153328;color:#fff}.main{padding:30px;max-width:1180px;width:100%}.top{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:26px}.top h1{font:400 40px Georgia,serif;margin:0}.btn{border:0;border-radius:12px;padding:12px 16px;background:var(--gold);color:#182118;cursor:pointer}.btn.secondary{background:#17372b;color:#fff}.btn.danger{background:#61332f;color:#fff}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}.stat b{display:block;font-size:34px;color:var(--gold)}.stat span{color:var(--muted)}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field{display:grid;gap:7px}.field.full{grid-column:1/-1}.field label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}.field input,.field textarea,.field select{width:100%;border:1px solid var(--line);border-radius:11px;padding:12px;background:#06150f;color:#fff}.field textarea{min-height:110px;resize:vertical}.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin:14px 0}.list{display:grid;gap:10px}.row{display:grid;grid-template-columns:78px 1fr auto;gap:14px;align-items:center;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:15px}.thumb{width:78px;height:68px;border-radius:10px;background:#17372b;object-fit:cover}.row h3{margin:0 0 5px;font-size:16px}.row p{margin:0;color:var(--muted);font-size:13px}.row-actions{display:flex;gap:7px;flex-wrap:wrap}.row-actions button{padding:8px 10px}.notice{padding:12px 14px;border-radius:12px;background:#17372b;margin:10px 0;color:#d7e4dc}.media-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}.media-item{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}.media-item img{width:100%;aspect-ratio:1;object-fit:cover}.media-item div{padding:8px;font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
 @media(max-width:800px){.app{grid-template-columns:1fr}.side{height:auto;position:static;border-right:0;border-bottom:1px solid var(--line);padding:12px}.brand{margin-bottom:8px}.nav{display:flex;overflow:auto}.nav button{white-space:nowrap;width:auto}.main{padding:18px}.grid{grid-template-columns:1fr 1fr}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.row{grid-template-columns:58px 1fr}.thumb{width:58px;height:58px}.row-actions{grid-column:1/-1}}
+/* List-first management and responsive image picker */
+.editor-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px}.editor-toolbar .btn{min-height:42px}
+.editor-toolbar select{border:1px solid var(--line);border-radius:11px;background:#06150f;color:var(--ink);padding:10px;max-width:100%}
+.editor-title{grid-column:1/-1;font:400 25px Georgia,serif;margin:0 0 6px}
+.editor-actions{display:flex;gap:9px;flex-wrap:wrap}.editor-actions button{flex:1;min-width:120px}
+.image-preview{display:block;width:min(180px,100%);height:140px;border-radius:12px;object-fit:contain;background:#06150f}
+.field input[type=checkbox]{width:auto;margin:0 5px 0 0}.field label:has(input[type=checkbox]){display:flex;align-items:center;gap:7px;min-height:40px}
+.row{overflow-wrap:anywhere}.row h3{line-height:1.3}.row p{line-height:1.5}.row-actions .btn{min-height:40px}
+.main{min-width:0}.list{margin-bottom:20px}.status-message{margin:8px 0;color:var(--muted);font-size:14px}.status-message.error{color:#ffb1a7}.row-meta{margin-top:5px!important}.row .thumb{object-fit:contain}
+@media(max-width:800px){.main{padding:14px}.top h1{font-size:32px}.editor-toolbar select{flex:1}.row-actions .btn{flex:1}.row{grid-template-columns:58px minmax(0,1fr)}.field.full,.editor-title{grid-column:auto}.field input,.field select,.field textarea{font-size:16px}}
 </style>
 </head>
 <body>
@@ -72,22 +82,28 @@
     </section>
 
     <section id="view-projects" class="view hidden">
-      <form id="projectForm" class="card form-grid">
-        <input type="hidden" name="id">
+      <div class="editor-toolbar"><button class="btn" type="button" id="newProject">Добавить проект</button><button class="btn secondary" type="button" id="refreshProjects">Обновить</button></div>
+      <p class="status-message" role="status" id="projectsMsg"></p>
+      <div id="projectsList" class="list"></div>
+      <form id="projectForm" class="card form-grid hidden">
+        <h2 class="editor-title" id="projectEditorTitle">Добавить проект</h2><input type="hidden" name="id">
         <div class="field"><label>Название</label><input name="title" required></div>
         <div class="field"><label>Категория</label><select name="category"><option>Свадьба</option><option>Флористика</option><option>Декор</option><option>Событие</option></select></div>
         <div class="field full"><label>Описание</label><textarea name="description"></textarea></div>
-        <div class="field"><label>Фотография проекта</label><input name="imageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><input name="imageId" type="hidden"></div>
+        <div class="field full"><label for="projectImage">Выбрать фотография проекта из фототеки</label><select name="imageId" id="projectImage"><option value="">Без фотографии</option></select><img id="projectImagePreview" class="image-preview hidden" alt="Предпросмотр фотографии"></div>
+        <div class="field full"><label for="projectImageFile">Или загрузить новый файл</label><input name="imageFile" id="projectImageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></div>
         <div class="field"><label>Порядок</label><input name="sortOrder" type="number" value="100"></div>
         <div class="field"><label><input name="published" type="checkbox" checked> Опубликован</label></div>
-        <div class="field full"><button class="btn" type="submit">Сохранить проект</button></div>
+        <div class="field full"><p id="projectFormMsg" class="status-message" role="status"></p><div class="editor-actions"><button class="btn" type="submit">Сохранить проект</button><button class="btn secondary" type="button" id="cancelProject">Отмена</button></div></div>
       </form>
-      <div id="projectsList" class="list" style="margin-top:16px"></div>
     </section>
 
     <section id="view-providers" class="view hidden">
-      <form id="providerForm" class="card form-grid">
-        <input type="hidden" name="id">
+      <div class="editor-toolbar"><button class="btn" type="button" id="newProvider">Добавить организатора</button><button class="btn secondary" type="button" id="refreshProviders">Обновить</button><select id="providerFilter" aria-label="Статус организатора"><option value="">Все статусы</option><option value="published">Опубликованы</option><option value="pending">На модерации</option><option value="rejected">Отклонены</option></select></div>
+      <p class="status-message" role="status" id="providersMsg"></p>
+      <div id="providersList" class="list"></div>
+      <form id="providerForm" class="card form-grid hidden">
+        <h2 class="editor-title" id="providerEditorTitle">Добавить организатора</h2><input type="hidden" name="id">
         <div class="field"><label>Название / имя</label><input name="name" required></div>
         <div class="field"><label>Город</label><input name="city"></div>
         <div class="field"><label>Категория</label><select name="category"><option>Организатор</option><option>Декоратор</option><option>Флорист</option><option>Ведущий</option><option>Фотограф</option><option>Площадка</option></select></div>
@@ -95,14 +111,14 @@
         <div class="field full"><label>Описание</label><textarea name="description"></textarea></div>
         <div class="field"><label>Телефон</label><input name="phone"></div><div class="field"><label>Email</label><input name="email"></div>
         <div class="field"><label>Сайт</label><input name="website"></div><div class="field"><label>Соцсеть</label><input name="social"></div>
-        <div class="field"><label>Фото / логотип</label><input name="imageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><input name="imageId" type="hidden"></div>
+        <div class="field full"><label for="providerImage">Выбрать фото / логотип из фототеки</label><select name="imageId" id="providerImage"><option value="">Без фотографии</option></select><img id="providerImagePreview" class="image-preview hidden" alt="Предпросмотр фотографии"></div>
+        <div class="field full"><label for="providerImageFile">Или загрузить новый файл</label><input name="imageFile" id="providerImageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></div>
         <div class="field"><label><input name="featured" type="checkbox"> Показывать первым</label></div>
-        <div class="field full"><button class="btn" type="submit">Сохранить</button></div>
+        <div class="field full"><p id="providerFormMsg" class="status-message" role="status"></p><div class="editor-actions"><button class="btn" type="submit">Сохранить</button><button class="btn secondary" type="button" id="cancelProvider">Отмена</button></div></div>
       </form>
-      <div id="providersList" class="list" style="margin-top:16px"></div>
     </section>
 
-    <section id="view-requests" class="view hidden"><div id="requestsList" class="list"></div></section>
+    <section id="view-requests" class="view hidden"><div class="editor-toolbar"><button class="btn secondary" id="refreshRequests" type="button">Обновить</button></div><p class="status-message" role="status" id="requestsMsg"></p><div id="requestsList" class="list"></div></section>
 
     <section id="view-media" class="view hidden">
       <form id="mediaForm" class="card"><input id="mediaFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required><button class="btn" type="submit" style="margin-left:8px">Загрузить фото</button><div id="mediaMsg" class="notice hidden"></div></form>
@@ -118,23 +134,114 @@ function showApp(){$('#login').classList.add('hidden');$('#app').classList.remov
 $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({password:$('#password').value})});showApp()}catch(err){$('#loginMsg').textContent='Не вошло: '+err.message;$('#loginMsg').classList.remove('hidden')}})
 $('#logout').onclick=async()=>{await api('/api/admin/logout',{method:'POST',body:'{}'}).catch(()=>{});showLogin()}
 $$('.nav button').forEach(b=>b.onclick=()=>openView(b.dataset.view));
-async function openView(name){$$('.view').forEach(v=>v.classList.add('hidden'));$('#view-'+name).classList.remove('hidden');$$('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name));$('#title').textContent={dashboard:'Обзор',content:'Сайт',design:'Дизайн',projects:'Проекты',providers:'Организаторы',requests:'Заявки',media:'Фото'}[name];if(name==='dashboard')loadStats();if(name==='content')loadContent();if(name==='design')loadDesignAdmin();if(name==='projects')loadProjects();if(name==='providers')loadProviders('published');if(name==='requests')loadRequests();if(name==='media')loadMedia()}
+async function openView(name){$$('.view').forEach(v=>v.classList.add('hidden'));$('#view-'+name).classList.remove('hidden');$$('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name));$('#title').textContent={dashboard:'Обзор',content:'Сайт',design:'Дизайн',projects:'Проекты',providers:'Организаторы',requests:'Заявки',media:'Фото'}[name];if(name==='dashboard')loadStats();if(name==='content')loadContent();if(name==='design')loadDesignAdmin();if(name==='projects')loadProjects();if(name==='providers')loadProviders();if(name==='requests')loadRequests();if(name==='media')loadMedia()}
 async function loadStats(){const s=await api('/api/admin/stats');$('#stats').innerHTML=[['Проекты',s.projects],['Организаторы',s.providers],['Новые заявки',s.pending],['Фото',s.media]].map(x=>'<div class="card stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('')}
 async function loadContent(){const x=await api('/api/content');for(const [k,v] of Object.entries(x.data||{})){const el=$('#contentForm [name="'+k+'"]');if(el)el.value=v||''}}
 $('#contentForm').addEventListener('submit',async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));await api('/api/admin/content',{method:'PUT',body:JSON.stringify(data)});alert('Сохранено')})
-async function uploadInlineImage(form){const file=form.elements.namedItem('imageFile')?.files?.[0];const imageId=form.elements.namedItem('imageId')?.value;if(!file)return imageId?Number(imageId):null;const fd=new FormData();fd.append('file',file);const x=await api('/api/admin/media',{method:'POST',body:fd});return Number(x.id)}
-function formDataObj(form){const d=Object.fromEntries(new FormData(form));delete d.imageFile;d.published=form.elements.namedItem('published')?.checked;d.featured=form.elements.namedItem('featured')?.checked;d.imageId=d.imageId?Number(d.imageId):null;d.sortOrder=d.sortOrder?Number(d.sortOrder):100;return d}
-$('#projectForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.target;const imageId=await uploadInlineImage(f);const d=formDataObj(f),id=d.id;d.imageId=imageId;delete d.id;await api(id?'/api/admin/projects/'+id:'/api/admin/projects',{method:id?'PUT':'POST',body:JSON.stringify(d)});f.reset();f.elements.namedItem('sortOrder').value=100;f.elements.namedItem('published').checked=true;loadProjects()})
-async function loadProjects(){const xs=await api('/api/admin/projects');$('#projectsList').innerHTML=xs.map(x=>'<div class="row">'+(x.imageId?'<img class="thumb" src="/media/'+x.imageId+'">':'<div class="thumb"></div>')+'<div><h3>'+esc(x.title)+'</h3><p>'+esc(x.category)+' · '+(x.published?'опубликован':'скрыт')+'</p></div><div class="row-actions"><button class="btn secondary" onclick="editProject('+x.id+')">Править</button><button class="btn danger" onclick="deleteProject('+x.id+')">Удалить</button></div></div>').join('')}
-window.editProject=async id=>{const xs=await api('/api/admin/projects');const x=xs.find(v=>v.id===id);const f=$('#projectForm');for(const k of ['id','title','category','description','imageId','sortOrder'])if(f.elements.namedItem(k))f.elements.namedItem(k).value=x[k]??'';f.elements.namedItem('published').checked=x.published;scrollTo({top:f.offsetTop-20,behavior:'smooth'})}
-window.deleteProject=async id=>{if(confirm('Удалить проект?')){await api('/api/admin/projects/'+id,{method:'DELETE'});loadProjects()}}
-$('#providerForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.target;const imageId=await uploadInlineImage(f);const d=formDataObj(f),id=d.id;d.imageId=imageId;delete d.id;await api(id?'/api/admin/providers/'+id:'/api/admin/providers',{method:id?'PUT':'POST',body:JSON.stringify(d)});f.reset();f.elements.namedItem('status').value='published';loadProviders('published')})
-async function loadProviders(status){const xs=await api('/api/admin/providers?status='+status);const target=status==='pending'?$('#requestsList'):$('#providersList');target.innerHTML=xs.map(x=>'<div class="row">'+(x.imageId?'<img class="thumb" src="/media/'+x.imageId+'">':'<div class="thumb"></div>')+'<div><h3>'+esc(x.name)+'</h3><p>'+esc(x.category)+' · '+esc(x.city||'без города')+' · '+esc(x.status)+'</p></div><div class="row-actions">'+(status==='pending'?'<button class="btn" onclick="approve('+x.id+')">Опубликовать</button><button class="btn danger" onclick="reject('+x.id+')">Отклонить</button>':'<button class="btn secondary" onclick="editProvider('+x.id+')">Править</button><button class="btn danger" onclick="deleteProvider('+x.id+')">Удалить</button>')+'</div></div>').join('')||'<div class="notice">Пока пусто</div>'}
-async function loadRequests(){loadProviders('pending')}
-window.editProvider=async id=>{const xs=await api('/api/admin/providers');const x=xs.find(v=>v.id===id);const f=$('#providerForm');for(const k of ['id','name','city','category','status','description','phone','email','website','social','imageId'])if(f.elements.namedItem(k))f.elements.namedItem(k).value=x[k]??'';f.elements.namedItem('featured').checked=x.featured;openView('providers');scrollTo({top:f.offsetTop-20,behavior:'smooth'})}
-window.deleteProvider=async id=>{if(confirm('Удалить?')){await api('/api/admin/providers/'+id,{method:'DELETE'});loadProviders('published')}}
-window.approve=async id=>{const xs=await api('/api/admin/providers?status=pending');const x=xs.find(v=>v.id===id);x.status='published';await api('/api/admin/providers/'+id,{method:'PUT',body:JSON.stringify(x)});loadRequests()}
-window.reject=async id=>{const xs=await api('/api/admin/providers?status=pending');const x=xs.find(v=>v.id===id);x.status='rejected';await api('/api/admin/providers/'+id,{method:'PUT',body:JSON.stringify(x)});loadRequests()}
+// Database identifiers may be strings (PostgreSQL bigint). Keep them intact.
+const editorTypes={project:{endpoint:'/api/admin/projects',form:$('#projectForm'),title:'Название проекта',fields:['id','title','category','description','imageId','sortOrder']},provider:{endpoint:'/api/admin/providers',form:$('#providerForm'),title:'Организатор',fields:['id','name','city','category','status','description','phone','email','website','social','imageId']}};
+const editImages={};
+function message(id,text,error=false){const el=$('#'+id);el.textContent=text;el.classList.toggle('error',error)}
+const idPath=id=>encodeURIComponent(String(id));
+function setImagePreview(type){
+ const f=editorTypes[type].form,file=f.elements.imageFile.files[0],id=f.elements.imageId.value,img=$('#'+type+'ImagePreview');
+ if(editImages[type]){URL.revokeObjectURL(editImages[type]);delete editImages[type]}
+ if(file){editImages[type]=URL.createObjectURL(file);img.src=editImages[type]}
+ else if(id)img.src='/media/'+idPath(id);else img.removeAttribute('src');
+ img.classList.toggle('hidden',!file&&!id);
+}
+async function populateImages(type,selected){
+ const f=editorTypes[type].form,select=f.elements.imageId;
+ select.replaceChildren(new Option('Без фотографии',''));
+ if(selected)select.add(new Option('Текущая фотография · '+selected,String(selected)));
+ select.value=selected?String(selected):'';setImagePreview(type);
+ try{
+ const media=await api('/api/admin/media');
+ select.replaceChildren(new Option('Без фотографии',''));
+ for(const item of media)select.add(new Option(item.filename+' · '+item.id,String(item.id)));
+ if(selected&&!Array.from(select.options).some(o=>o.value===String(selected)))select.add(new Option('Текущая фотография · '+selected,String(selected)));
+ select.value=selected?String(selected):'';setImagePreview(type);
+ }catch(e){message(type+'FormMsg','Фототека недоступна: '+e.message,true)}
+}
+function closeEditor(type){const f=editorTypes[type].form;f.reset();f.elements.id.value='';f.classList.add('hidden');setImagePreview(type);message(type+'FormMsg','')}
+async function showEditor(type,item=null){
+ const cfg=editorTypes[type],f=cfg.form;
+ closeEditor(type);
+ if(item){for(const k of cfg.fields){if(k!=='imageId')f.elements.namedItem(k).value=item[k]??''}
+ if(type==='project')f.elements.published.checked=!!item.published;
+ else f.elements.featured.checked=!!item.featured}
+ $('#'+type+'EditorTitle').textContent=item?'Редактирование: '+(item.name||item.title):type==='project'?'Добавить проект':'Добавить организатора';
+ f.classList.remove('hidden');
+ const submit=f.querySelector('button[type=submit]');submit.disabled=true;
+ try{await populateImages(type,item?.imageId)}finally{submit.disabled=false}
+ f.scrollIntoView({behavior:'smooth',block:'start'});
+}
+async function uploadInlineImage(form){
+ const file=form.elements.imageFile.files[0];if(!file)return form.elements.imageId.value||null;
+ const fd=new FormData();fd.append('file',file);const x=await api('/api/admin/media',{method:'POST',body:fd});return String(x.id)
+}
+function formDataObj(form){const d=Object.fromEntries(new FormData(form));delete d.imageFile;delete d.id;
+ if(form.elements.namedItem('published')){d.published=form.elements.published.checked;d.sortOrder=Number(d.sortOrder||100)}
+ if(form.elements.namedItem('featured'))d.featured=form.elements.featured.checked;
+ return d;
+}
+for(const type of Object.keys(editorTypes)){
+ const f=editorTypes[type].form,cap=type[0].toUpperCase()+type.slice(1);
+ $('#new'+cap).onclick=()=>showEditor(type);
+ $('#cancel'+cap).onclick=()=>{closeEditor(type);$('#'+type+'sList').scrollIntoView({behavior:'smooth',block:'start'})};
+ f.elements.imageId.onchange=()=>{f.elements.imageFile.value='';setImagePreview(type)};
+ f.elements.imageFile.onchange=()=>setImagePreview(type);
+ f.addEventListener('submit',async e=>{
+  e.preventDefault();const btn=f.querySelector('button[type=submit]'),id=f.elements.id.value;
+  btn.disabled=true;message(type+'FormMsg','Сохранение…');
+  try{
+   const d=formDataObj(f);d.imageId=await uploadInlineImage(f);
+   await api(editorTypes[type].endpoint+(id?'/'+idPath(id):''),{method:id?'PUT':'POST',body:JSON.stringify(d)});
+   closeEditor(type);
+   if(type==='project')await loadProjects();else {$('#providerFilter').value='';await loadProviders()}
+   message(type+'sMsg',id?'Изменения сохранены.':'Карточка добавлена.');
+   $('#'+type+'sList').scrollIntoView({behavior:'smooth',block:'start'});
+  }catch(err){message(type+'FormMsg','Не сохранено: '+err.message,true)}
+  finally{btn.disabled=false}
+ });
+}
+const statusTitles={published:'Опубликован',pending:'На модерации',rejected:'Отклонён'};
+function buildRow(x,type,request=false){
+ const row=document.createElement('div');row.className='row';
+ const thumb=document.createElement(x.imageId?'img':'div');thumb.className='thumb';if(x.imageId){thumb.src='/media/'+idPath(x.imageId);thumb.alt='Фото';thumb.loading='lazy'}row.append(thumb);
+ const info=document.createElement('div'),h=document.createElement('h3'),p=document.createElement('p');h.textContent=x.name||x.title;p.textContent=type==='project'?[x.category,x.published?'Опубликован':'Скрыт'].join(' · '):[x.category,x.city||'Без города',statusTitles[x.status]||x.status].join(' · ');info.append(h,p);
+ if(x.description){const desc=document.createElement('p');desc.className='row-meta';desc.textContent=x.description;info.append(desc)}row.append(info);
+ const actions=document.createElement('div');actions.className='row-actions';
+ function button(title,style,fn){const b=document.createElement('button');b.type='button';b.className='btn '+style;b.textContent=title;b.onclick=async()=>{b.disabled=true;try{await fn()}catch(err){message(request?'requestsMsg':type+'sMsg','Ошибка: '+err.message,true)}finally{b.disabled=false}};actions.append(b)}
+ button('Редактировать','secondary',async()=>{if(request){$('#providerFilter').value='';await openView('providers')}const current=(await api(editorTypes[type].endpoint)).find(v=>String(v.id)===String(x.id));if(!current)throw new Error('Карточка не найдена');await showEditor(type,current)});
+ if(request){
+  button('Опубликовать','',()=>moderate(x.id,'published'));
+  button('Отклонить','danger',()=>moderate(x.id,'rejected'));
+ }else button('Удалить','danger',async()=>{if(!confirm('Удалить «'+(x.name||x.title)+'»?'))return;await api(editorTypes[type].endpoint+'/'+idPath(x.id),{method:'DELETE'});if(String(editorTypes[type].form.elements.id.value)===String(x.id))closeEditor(type);if(type==='project')await loadProjects();else await loadProviders()});
+ row.append(actions);return row;
+}
+async function listRows(type,request=false){
+ const target=$('#'+(request?'requests':type+'s')+'List'),msg=(request?'requests':type+'s')+'Msg';
+ message(msg,'Загрузка…');
+ try{
+  const status=type==='provider'?(request?'pending':$('#providerFilter').value):'';
+  const xs=await api(editorTypes[type].endpoint+(status?'?status='+encodeURIComponent(status):''));
+  target.replaceChildren(...xs.map(x=>buildRow(x,type,request)));
+  if(!xs.length){const empty=document.createElement('div');empty.className='notice';empty.textContent=request?'Новых заявок нет.':'Карточек пока нет.';target.append(empty)}
+  message(msg,xs.length?'Всего: '+xs.length:'');
+ }catch(e){message(msg,'Не удалось загрузить: '+e.message,true)}
+}
+function loadProjects(){return listRows('project')}
+function loadProviders(){return listRows('provider')}
+function loadRequests(){return listRows('provider',true)}
+async function moderate(id,status){
+ const record=(await api('/api/admin/providers')).find(v=>String(v.id)===String(id));if(!record)throw new Error('Карточка не найдена');
+ await api('/api/admin/providers/'+idPath(id),{method:'PUT',body:JSON.stringify({...record,status})});await loadRequests()
+}
+$('#refreshProjects').onclick=loadProjects;
+$('#refreshProviders').onclick=loadProviders;
+$('#providerFilter').onchange=loadProviders;
+$('#refreshRequests').onclick=loadRequests;
 $('#mediaForm').addEventListener('submit',async e=>{e.preventDefault();const fd=new FormData();fd.append('file',$('#mediaFile').files[0]);const x=await api('/api/admin/media',{method:'POST',body:fd});$('#mediaMsg').textContent='Загружено. ID фотографии: '+x.id;$('#mediaMsg').classList.remove('hidden');e.target.reset();loadMedia()})
 async function loadMedia(){const xs=await api('/api/admin/media');$('#mediaGrid').innerHTML=xs.map(x=>'<div class="media-item"><img src="/media/'+x.id+'"><div>ID '+x.id+' · '+esc(x.filename)+'</div></div>').join('')}
 function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}

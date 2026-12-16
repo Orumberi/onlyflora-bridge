@@ -106,3 +106,7 @@ section[id],.service-card[id]{scroll-margin-top:94px}
 html.animations .reveal:not(.visible){opacity:0;transform:translateY(18px)}
 @media(prefers-reduced-motion:reduce){html.animations .reveal:not(.visible){opacity:1;transform:none}}
 @media(max-width:600px){html.animations .hero .reveal:not(.visible){opacity:1;transform:none}}
+
+.hero-photo-layout.hero-has-photo .hero-editorial-actions .btn.primary{background:var(--gold2);border-color:var(--gold2)}
+.hero-photo-layout.hero-has-photo .hero-editorial-actions .btn.ghost{border-color:var(--gold2)}
+.hero-photo-layout.hero-has-photo .hero-title-editorial{color:var(--ink)}

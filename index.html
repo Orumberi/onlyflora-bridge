@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#061812">
 <link rel="canonical" href="https://deksad.ru/">
 <link rel="icon" href="assets/deksad-logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=3-sync">
+<link rel="stylesheet" href="styles.css?v=4-adaptive">
 </head>
 <body class="has-editorial-hero">
 <header class="site-header">
@@ -39,6 +39,10 @@
         <a class="btn ghost" href="#contact">Обсудить событие</a>
       </div>
     </div>
+    <picture class="hero-art" aria-hidden="true">
+      <source media="(max-width: 600px)" srcset="assets/hero-winter-mobile.webp">
+      <img src="assets/hero-winter-desktop.webp" alt="" width="1671" height="941" fetchpriority="high" decoding="async">
+    </picture>
     <nav class="hero-editorial-links" aria-label="Направления DekSad">
       <a href="#floristry">Флористика</a>
       <a href="#events">События</a>
@@ -150,6 +154,6 @@
   </form>
 </dialog>
 
-<script src="script.js?v=3-sync" defer></script>
+<script src="script.js?v=4-adaptive" defer></script>
 </body>
 </html>

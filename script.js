@@ -14,7 +14,7 @@ const hero=qs('.hero');
 let ticking=false, parallaxEnabled=true;
 function sync(){
  document.body.classList.toggle('header-scrolled',window.scrollY>32);
- if(parallaxEnabled&&!matchMedia('(prefers-reduced-motion: reduce)').matches)hero.style.setProperty('--hero-shift',Math.min(window.scrollY*.22,160)+'px');
+ if(parallaxEnabled&&!matchMedia('(prefers-reduced-motion: reduce)').matches)hero.style.setProperty('--hero-shift',Math.min(window.scrollY*.08,32)+'px');
  ticking=false;
 }
 window.addEventListener('scroll',()=>{if(!ticking){ticking=true;requestAnimationFrame(sync)}},{passive:true});sync();
@@ -69,7 +69,7 @@ async function loadDesign(){
   const id=imageId(d.hero_image_id);
   if(id&&id!=='1'){
    const url=mediaURL(id);
-   try{await preload(url);hero.style.setProperty('--hero-image','url("'+url+'")');hero.style.setProperty('--mobile-hero-image','url("'+url+'")');hero.classList.remove('hero-original-winter')}
+   try{await preload(url);qs('.hero-art source').srcset=url;qs('.hero-art img').src=url;hero.classList.remove('hero-original-winter');hero.classList.add('hero-custom-photo')}
    catch{/* Keep last built-in winter photo if upstream photo fails. */}
   }
  }catch(e){/* No dependency on upstream design. */}

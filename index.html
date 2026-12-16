@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#061812">
 <link rel="canonical" href="https://deksad.ru/">
 <link rel="icon" href="assets/deksad-logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=2-static">
+<link rel="stylesheet" href="styles.css?v=3-sync">
 </head>
 <body class="has-editorial-hero">
 <header class="site-header">
@@ -72,7 +72,7 @@
       <p>Флористика, декор и оформление событий.</p>
     </div>
     <div id="projectsGrid" class="projects-grid">
-      <div class="empty-card">Первые проекты скоро появятся здесь.</div>
+      <div class="empty-card">Портфолио пока не загружено.</div>
     </div>
   </section>
 
@@ -93,7 +93,7 @@
       </label>
       <button class="btn primary" type="submit">Найти</button>
     </form>
-    <div id="providersGrid" class="provider-grid"><div class="empty-card">Каталог пока не содержит опубликованных специалистов.</div></div>
+    <div id="providersGrid" class="provider-grid"><div class="empty-card">Каталог пока не загружен.</div></div>
 
     <div class="provider-cta">
       <div><p class="eyebrow">ДЛЯ ПРОФЕССИОНАЛОВ</p><h3>Хотите появиться в каталоге?</h3><p>Организаторы, декораторы, флористы и другие специалисты могут связаться с нами по поводу размещения.</p></div>
@@ -143,12 +143,13 @@
       <label class="full"><span>Сайт</span><input name="website"></label>
       <label class="full"><span>О себе / услугах</span><textarea name="description" rows="5"></textarea></label>
     </div>
-    <p class="form-note">Укажите контакт. Письмо откроется в почтовом приложении, где его можно будет отправить.</p>
-    <button class="btn primary" type="submit">Подготовить письмо</button>
+    <p class="form-note">Укажите контакт для связи по заявке.</p>
+    <button class="btn primary" type="submit">Отправить на модерацию</button>
+    <button class="btn ghost hidden" id="offerMail" type="button">Подготовить письмо вместо заявки</button>
     <div id="offerMsg" class="form-msg"></div>
   </form>
 </dialog>
 
-<script src="script.js?v=2-static" defer></script>
+<script src="script.js?v=3-sync" defer></script>
 </body>
 </html>

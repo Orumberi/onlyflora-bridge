@@ -19,6 +19,17 @@
 .row{overflow-wrap:anywhere}.row h3{line-height:1.3}.row p{line-height:1.5}.row-actions .btn{min-height:40px}
 .main{min-width:0}.list{margin-bottom:20px}.status-message{margin:8px 0;color:var(--muted);font-size:14px}.status-message.error{color:#ffb1a7}.row-meta{margin-top:5px!important}.row .thumb{object-fit:contain}
 @media(max-width:800px){.main{padding:14px}.top h1{font-size:32px}.editor-toolbar select{flex:1}.row-actions .btn{flex:1}.row{grid-template-columns:58px minmax(0,1fr)}.field.full,.editor-title{grid-column:auto}.field input,.field select,.field textarea{font-size:16px}}
+@media(max-width:800px){
+ .app{grid-template-columns:minmax(0,1fr)}
+ .side{min-width:0;width:100%}
+ .nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;overflow:visible}
+ .nav button{min-width:0;margin:0;width:100%;white-space:normal;text-align:center;padding:11px 6px;min-height:44px}
+ .grid,.form-grid{grid-template-columns:repeat(1,minmax(0,1fr))}
+ .field{min-width:0}.field input,.field select,.field textarea{min-width:0;max-width:100%}
+ .card{min-width:0}.editor-toolbar select{min-width:0}
+ .row-actions{min-width:0}
+ @supports(display:grid){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+}
 </style>
 </head>
 <body>

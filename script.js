@@ -1,89 +1,167 @@
+'use strict';
 const qs=s=>document.querySelector(s), qsa=s=>[...document.querySelectorAll(s)];
-const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 qs('#year').textContent=new Date().getFullYear();
+const menu=qs('#nav'),menuBtn=qs('#menuBtn');
+function closeMenu(){menu.classList.remove('open');menuBtn.setAttribute('aria-expanded','false');menuBtn.setAttribute('aria-label','Открыть меню')}
+menuBtn.addEventListener('click',()=>{const open=menu.classList.toggle('open');menuBtn.setAttribute('aria-expanded',String(open));menuBtn.setAttribute('aria-label',open?'Закрыть меню':'Открыть меню')});
+qsa('#nav a').forEach(a=>a.addEventListener('click',closeMenu));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});
+if('IntersectionObserver' in window&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+ const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');io.unobserve(e.target)}}),{threshold:.12});
+ qsa('.reveal').forEach(el=>io.observe(el));document.documentElement.classList.add('animations');
+}
+const hero=qs('.hero');
+let ticking=false, parallaxEnabled=true;
+function sync(){
+ document.body.classList.toggle('header-scrolled',window.scrollY>32);
+ if(parallaxEnabled&&!matchMedia('(prefers-reduced-motion: reduce)').matches)hero.style.setProperty('--hero-shift',Math.min(window.scrollY*.08,32)+'px');
+ ticking=false;
+}
+window.addEventListener('scroll',()=>{if(!ticking){ticking=true;requestAnimationFrame(sync)}},{passive:true});sync();
 
-const menu=qs('#nav'), menuBtn=qs('#menuBtn');
-menuBtn.addEventListener('click',()=>{const o=menu.classList.toggle('open');menuBtn.setAttribute('aria-expanded',o)});
-qsa('#nav a').forEach(a=>a.addEventListener('click',()=>{menu.classList.remove('open');menuBtn.setAttribute('aria-expanded','false')}));
-
-const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');io.unobserve(e.target)}}),{threshold:.12});
-qsa('.reveal').forEach(el=>io.observe(el));
-
-async function getJSON(url,opt){const r=await fetch(url,opt);const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||d.error||'Ошибка');return d}
-
+/* Public API only. The static winter photograph and core content always render independently. */
+const API="";
+const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const imageId=v=>/^[1-9][0-9]{0,17}$/.test(String(v??''))?String(v):null;
+const mediaURL=id=>imageId(id)?API+'/media/'+id:null;
+function httpsURL(s){try{const u=new URL(String(s||''));return ['https:','http:'].includes(u.protocol)?u.href:null}catch{return null}}
+function phoneNumber(s){const p=String(s||'').replace(/[^0-9+]/g,'');return /^\+?\d{5,20}$/.test(p)?p:null}
+function emailAddress(s){const x=String(s||'').trim();return /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(x)?x:null}
+async function publicJSON(path,options={}){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6500);
+ try{
+  const response=await fetch(API+path,{...options,signal:controller.signal,credentials:'omit',cache:'no-store'});
+  if(!response.ok){const error=new Error('HTTP '+response.status);error.httpStatus=response.status;throw error;}
+  return await response.json();
+ }finally{clearTimeout(timer)}
+}
+function emptyCard(el,text){const div=document.createElement('div');div.className='empty-card';div.textContent=text;el.replaceChildren(div)}
+let contactEmail='hello@deksad.ru';
 async function loadContent(){
-  try{
-    const {data}=await getJSON('/api/content');
-    qsa('[data-content]').forEach(el=>{
-      const k=el.dataset.content;if(!data?.[k])return;
-      if(k==='heroTitle'){
-        const standard=el.querySelector('.hero-title-standard');
-        const editorial=el.querySelector('.hero-title-editorial');
-        if(!standard||!editorial){el.textContent=data[k];return;}
-        standard.textContent=data[k];
-        if(!/^Создаём атмосферу, в которой хочется остаться[.!]?$/.test(data[k]) &&
-           !/^Атмосфера, в которой хочется остаться[.!]?$/.test(data[k])){
-          editorial.textContent=data[k];
-        }
-      }else el.textContent=data[k];
-    });
-    if(data?.contactEmail){qs('#contactEmail').textContent=data.contactEmail;qs('#contactEmail').href='mailto:'+data.contactEmail}
-    if(data?.contactPhone){const p=qs('#contactPhone');p.textContent=data.contactPhone;p.href='tel:'+data.contactPhone.replace(/\s+/g,'');p.classList.remove('hidden')}
-  }catch(e){}
+ try{
+  const {data}=await publicJSON('/api/content');
+  if(!data||typeof data!=='object')return;
+  qsa('[data-content]').forEach(el=>{
+   const k=el.dataset.content,v=data[k];if(typeof v!=='string')return;
+   if(k==='heroTitle'){
+    if(!v.trim())return;
+    const standard=el.querySelector('.hero-title-standard'),editorial=el.querySelector('.hero-title-editorial');
+    if(standard)standard.textContent=v;
+    if(editorial&&!/^(Создаём )?[Аа]тмосфер[уа], в которой хочется остаться[.!]?$/.test(v))editorial.textContent=v;
+   }else el.textContent=v;
+  });
+  const email=emailAddress(data.contactEmail);
+  if(email){contactEmail=email;qs('#contactEmail').textContent=email;qs('#contactEmail').href='mailto:'+email}
+  else if(data.contactEmail==='')qs('#contactEmail').classList.add('hidden');
+  const tel=phoneNumber(data.contactPhone);
+  if(tel){const a=qs('#contactPhone');a.textContent=data.contactPhone;a.href='tel:'+tel;a.classList.remove('hidden')}
+ }catch(e){/* Retain static content. */}
 }
+function preload(url){return new Promise((resolve,reject)=>{const img=new Image(),timer=setTimeout(()=>reject(new Error('image timeout')),6500);img.onload=()=>{clearTimeout(timer);resolve(img)};img.onerror=()=>{clearTimeout(timer);reject(new Error('image unavailable'))};img.src=url;})}
+const isPortraitCover=matchMedia('(max-width: 600px), (max-width: 1200px) and (orientation: portrait)');
+let currentDesign=null;
+let photoGeneration=0;
+function chosenPhotos(d){
+ const legacy=imageId(d.hero_image_id);
+ return {
+  desktop:imageId(Object.hasOwn(d,'hero_desktop_image_id')?d.hero_desktop_image_id:legacy),
+  mobile:imageId(d.hero_mobile_image_id)
+ };
+}
+async function setCover(){
+ if(!currentDesign||currentDesign.hero_layout==='split')return;
+ const generation=++photoGeneration;
+ const ids=chosenPhotos(currentDesign);
+ const mobile=isPortraitCover.matches;
+ const id=mobile?ids.mobile:ids.desktop;
+ if(!id||(!mobile&&id==='1'))return; // Built-in portrait and the locally saved landscape original.
+ const url=mediaURL(id);
+ try{
+  const loaded=await preload(url);
+  if(generation!==photoGeneration)return;
+  if(mobile){
+   qs('.hero-art source').srcset=url;
+   hero.style.setProperty('--mobile-hero-image','url("'+url+'")');
+   hero.style.setProperty('--mobile-photo-width',loaded.naturalWidth+'px');
+   hero.style.setProperty('--mobile-frame-height',Math.min(220,100*loaded.naturalHeight/loaded.naturalWidth)+'vw');
+   hero.classList.remove('hero-original-winter');
+   hero.classList.add('hero-mobile-custom');
+  }else{
+   const art=qs('.hero-art img');art.width=loaded.naturalWidth;art.height=loaded.naturalHeight;
+   art.style.maxWidth='min(100%, '+loaded.naturalWidth+'px)';
+   hero.style.setProperty('--desktop-photo-width',loaded.naturalWidth+'px');
+   hero.style.setProperty('--desktop-stage-height',Math.min(100,100*loaded.naturalHeight/loaded.naturalWidth)+'vw');
+   art.src=url;hero.classList.add('hero-desktop-custom');
+  }
+ }catch{/* Leave the correct built-in photograph if the chosen upload is unavailable. */}
+}
+isPortraitCover.addEventListener('change',setCover);
+async function loadDesign(){
+ try{
+  const d=await publicJSON('/api/design');if(!d||typeof d!=='object')return;
+  currentDesign=d;
+  for(const [key,prop] of [['background','--bg'],['accent','--gold2'],['text','--ink']])if(/^#[0-9a-f]{6}$/i.test(d[key]||''))document.documentElement.style.setProperty(prop,d[key]);
+  parallaxEnabled=d.parallax!==false;if(!parallaxEnabled)hero.style.setProperty('--hero-shift','0px');
+  if(d.hero_layout==='split'){
+    hero.classList.remove('hero-photo-layout','hero-has-photo','hero-original-winter');document.body.classList.remove('has-editorial-hero');return;
+  }
+  await setCover();
+ }catch(e){/* No dependency on upstream design. */}
+}
+const photo=(id,title,cls='')=>mediaURL(id)?'<img '+(cls?'class="'+cls+'" ':'')+'src="'+mediaURL(id)+'" alt="'+esc(title||'')+'" loading="lazy">':'';
+function hideBrokenImages(el){el.querySelectorAll('img').forEach(img=>img.addEventListener('error',()=>{img.hidden=true},{once:true}))}
 async function loadProjects(){
-  try{
-    const xs=await getJSON('/api/projects');
-    qs('#projectsGrid').innerHTML=xs.length?xs.map(x=>`<article class="project-card">
-      ${x.imageId?`<img src="/media/${x.imageId}" alt="${esc(x.title)}" loading="lazy">`:''}
-      <div class="project-body"><div class="project-category">${esc(x.category)}</div><h3>${esc(x.title)}</h3><p>${esc(x.description)}</p></div>
-    </article>`).join(''):'<div class="empty-card">Первые проекты скоро появятся здесь.</div>'
-  }catch(e){}
+ const el=qs('#projectsGrid');
+ try{
+  const xs=await publicJSON('/api/projects');
+  if(!Array.isArray(xs))throw new Error('Invalid projects');
+  if(!xs.length){emptyCard(el,'Первые проекты скоро появятся здесь.');return;}
+  el.innerHTML=xs.map(x=>'<article class="project-card">'+photo(x.imageId,x.title)+'<div class="project-body"><div class="project-category">'+esc(x.category)+'</div><h3>'+esc(x.title)+'</h3><p>'+esc(x.description)+'</p></div></article>').join('');
+  hideBrokenImages(el);
+ }catch(e){emptyCard(el,'Портфолио временно недоступно.')}
 }
-function providerCard(x){const links=[];if(x.phone)links.push(`<a href="tel:${esc(x.phone.replace(/\s+/g,''))}">Позвонить</a>`);if(/^https?:\/\//i.test(x.website||''))links.push(`<a href="${esc(x.website)}" target="_blank" rel="noopener">Сайт</a>`);if(x.social)links.push(`<a href="${/^https?:\/\//i.test(x.social)?esc(x.social):'#'}" ${/^https?:\/\//i.test(x.social)?'target="_blank" rel="noopener"':''}>${esc(x.social)}</a>`);return `<article class="provider-card"><div class="provider-top">${x.imageId?`<img class="provider-avatar" src="/media/${x.imageId}" alt="">`:'<div class="provider-avatar"></div>'}<div><div class="provider-meta">${esc(x.category)} · ${esc(x.city||'без города')}</div><h3>${esc(x.name)}</h3></div></div><p>${esc(x.description)}</p><div class="provider-links">${links.join('')}</div></article>`}
+function providerCard(x){
+ const links=[],tel=phoneNumber(x.phone),site=httpsURL(x.website),social=httpsURL(x.social),email=emailAddress(x.email);
+ if(tel)links.push('<a href="tel:'+tel+'">Позвонить</a>');
+ if(email)links.push('<a href="mailto:'+esc(email)+'">Email</a>');
+ if(site)links.push('<a href="'+esc(site)+'" target="_blank" rel="noopener noreferrer">Сайт</a>');
+ if(social)links.push('<a href="'+esc(social)+'" target="_blank" rel="noopener noreferrer">Соцсеть</a>');
+ else if(x.social)links.push('<span>'+esc(x.social)+'</span>');
+ return '<article class="provider-card"><div class="provider-top">'+(photo(x.imageId,'','provider-avatar')||'<div class="provider-avatar"></div>')+'<div><div class="provider-meta">'+esc(x.category)+' · '+esc(x.city||'без города')+'</div><h3>'+esc(x.name)+'</h3></div></div><p>'+esc(x.description)+'</p><div class="provider-links">'+links.join('')+'</div></article>';
+}
+let searchVersion=0;
 async function searchProviders(params=new URLSearchParams()){
-  try{
-    const xs=await getJSON('/api/providers?'+params.toString());
-    qs('#providersGrid').innerHTML=xs.length?xs.map(providerCard).join(''):'<div class="empty-card">Ничего не найдено. Попробуйте изменить параметры.</div>'
-  }catch(e){qs('#providersGrid').innerHTML='<div class="empty-card">Каталог подключится после запуска базы данных.</div>'}
+ const version=++searchVersion,el=qs('#providersGrid');
+ emptyCard(el,'Загрузка каталога…');
+ try{
+  const xs=await publicJSON('/api/providers?'+params.toString());if(version!==searchVersion)return;
+  if(!Array.isArray(xs))throw new Error('Invalid providers');
+  if(!xs.length){emptyCard(el,'Ничего не найдено. Попробуйте изменить параметры.');return;}
+  el.innerHTML=xs.map(providerCard).join('');hideBrokenImages(el);
+ }catch(e){if(version===searchVersion)emptyCard(el,'Каталог временно недоступен. Попробуйте позже.')}
 }
 qs('#providerSearch').addEventListener('submit',e=>{e.preventDefault();searchProviders(new URLSearchParams(new FormData(e.target)))});
 
-const dialog=qs('#offerDialog');
-qs('#offerBtn').onclick=()=>dialog.showModal();
-qs('#offerClose').onclick=()=>dialog.close();
-qs('#offerForm').addEventListener('submit',async e=>{
-  e.preventDefault(); const data=Object.fromEntries(new FormData(e.target)); const msg=qs('#offerMsg');
-  try{await getJSON('/api/providers/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});msg.textContent='Спасибо. Заявка отправлена на модерацию.';e.target.reset()}
-  catch(err){msg.textContent='Не получилось отправить: '+err.message}
+const dialog=qs('#offerDialog'),offerForm=qs('#offerForm'),offerMsg=qs('#offerMsg'),offerMail=qs('#offerMail');
+qs('#offerBtn').addEventListener('click',()=>dialog.showModal());
+qs('#offerClose').addEventListener('click',()=>dialog.close());
+function validOffer(d){return String(d.name||'').trim()&&[d.phone,d.email,d.social].some(x=>String(x||'').trim())}
+offerMail.addEventListener('click',()=>{
+ const d=Object.fromEntries(new FormData(offerForm));if(!validOffer(d)){offerMsg.textContent='Укажите имя и хотя бы один контакт.';return;}
+ const body=[['Имя / название',d.name],['Город',d.city],['Направление',d.category],['Телефон',d.phone],['Email',d.email],['Соцсеть',d.social],['Сайт',d.website],['О себе',d.description]].map(([k,v])=>k+': '+(v||'—')).join('\n');
+ location.href='mailto:'+contactEmail+'?subject='+encodeURIComponent('Заявка на размещение в DekSad')+'&body='+encodeURIComponent(body);
 });
-
-loadContent();loadProjects();searchProviders();
-async function loadDesign(){
- try {
-  const d=await getJSON('/api/design'),root=document.documentElement;
-  for(const [key,css] of [['background','--bg'],['accent','--gold2'],['text','--ink']])if(/^#[0-9a-f]{6}$/i.test(d[key]||''))root.style.setProperty(css,d[key]);
-  const hero=qs('.hero');
-  if(d.hero_layout==='photo')hero.classList.add('hero-photo-layout');
-  if(/^[1-9][0-9]{0,17}$/.test(d.hero_image_id||'')){
-   hero.classList.add('hero-has-photo');
-   hero.style.setProperty('--hero-image','url("/media/'+d.hero_image_id+'")');
-   // The approved winter photograph is the original portrait composition, not the mockup.
-   const mobileImage=String(d.hero_image_id)==='1'?'/assets/hero-winter-mobile.webp':'/media/'+d.hero_image_id;
-   hero.style.setProperty('--mobile-hero-image','url("'+mobileImage+'")');
-   if(String(d.hero_image_id)==='1')hero.classList.add('hero-original-winter');
-   if(d.hero_layout==='photo'){
-    document.body.classList.add('has-editorial-hero');
-    const syncHeader=()=>document.body.classList.toggle('header-scrolled',window.scrollY>32);
-    window.addEventListener('scroll',syncHeader,{passive:true});syncHeader();
-   }
-   if(d.parallax && !matchMedia('(prefers-reduced-motion: reduce)').matches){
-    let ticking=false;
-    const move=()=>{if(!ticking){ticking=true;requestAnimationFrame(()=>{hero.style.setProperty('--hero-shift',Math.min(window.scrollY*.22,160)+'px');ticking=false;});}};
-    window.addEventListener('scroll',move,{passive:true});move();
-   }
-  }
- }catch(e){}
-}
-loadDesign();
-
+offerForm.addEventListener('submit',async e=>{
+ e.preventDefault();const d=Object.fromEntries(new FormData(offerForm)),btn=offerForm.querySelector('button[type="submit"]');
+ if(!validOffer(d)){offerMsg.textContent='Укажите имя и хотя бы один контакт.';return;}
+ btn.disabled=true;offerMail.classList.add('hidden');offerMsg.textContent='Отправляем…';
+ try{
+  const response=await publicJSON('/api/providers/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+  if(!response?.ok||!imageId(response.id))throw new Error('Unconfirmed');
+  offerMsg.textContent='Заявка получена. Номер '+response.id+'. Спасибо!';offerForm.reset();
+ }catch(e){
+  offerMsg.textContent=e.httpStatus===400?'Проверьте имя и контакты.':'Не удалось подтвердить отправку. Заявка могла поступить; если нужно, свяжитесь с нами по почте.';
+  offerMail.classList.remove('hidden');
+ }finally{btn.disabled=false}
+});
+loadContent();loadDesign();loadProjects();searchProviders();

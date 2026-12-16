@@ -30,6 +30,11 @@
  .row-actions{min-width:0}
  @supports(display:grid){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 }
+.cover-editor{min-width:0;align-content:start;border:1px solid var(--line);border-radius:14px;padding:14px;gap:12px}
+.cover-heading{margin:0;font:400 25px Georgia,serif;color:var(--ink)}
+.hero-preview{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#06150f;border-radius:10px}
+.hero-preview.portrait-preview{aspect-ratio:9/16;max-height:300px;width:auto;max-width:100%;justify-self:center}
+.cover-note{font-size:12px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -80,9 +85,24 @@
 
     <section id="view-design" class="view hidden">
       <form id="designForm" class="card form-grid">
-        <div class="field full"><label for="heroImageSelect">Главная фотография</label><select name="hero_image_id" id="heroImageSelect"><option value="">Встроенная зимняя фотография</option></select></div>
-        <div class="field full"><img id="heroPreview" alt="Предпросмотр главной фотографии" style="max-width:100%;max-height:380px;object-fit:contain;display:none;border-radius:12px"></div>
-        <div class="field full"><label>Или загрузить новую фотографию</label><input name="imageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></div>
+        <div class="field cover-editor">
+          <h2 class="cover-heading">Компьютер</h2>
+          <label for="heroDesktopSelect">Горизонтальная фотография · 16:9</label>
+          <select name="hero_desktop_image_id" id="heroDesktopSelect"><option value="">Встроенная горизонтальная фотография</option></select>
+          <img id="heroDesktopPreview" class="hero-preview" alt="Предпросмотр компьютерной версии">
+          <label for="heroDesktopFile">Загрузить фотографию для компьютера</label>
+          <input name="desktopFile" id="heroDesktopFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+          <small class="cover-note">Рекомендуемый размер: 1920 × 1080 или больше.</small>
+        </div>
+        <div class="field cover-editor">
+          <h2 class="cover-heading">Телефон</h2>
+          <label for="heroMobileSelect">Вертикальная фотография · 9:16</label>
+          <select name="hero_mobile_image_id" id="heroMobileSelect"><option value="">Встроенная вертикальная фотография</option></select>
+          <img id="heroMobilePreview" class="hero-preview portrait-preview" alt="Предпросмотр мобильной версии">
+          <label for="heroMobileFile">Загрузить фотографию для телефона</label>
+          <input name="mobileFile" id="heroMobileFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+          <small class="cover-note">Рекомендуемый размер: 1080 × 1920 или больше.</small>
+        </div>
         <div class="field"><label>Композиция главной</label><select name="hero_layout"><option value="photo">Фотография</option><option value="split">Логотип и текст</option></select></div>
         <div class="field"><label><input name="parallax" type="checkbox"> Параллакс</label></div>
         <div class="field"><label>Фон</label><input type="color" name="background" value="#071a13"></div>
@@ -258,35 +278,54 @@ async function loadMedia(){const xs=await api('/api/admin/media');$('#mediaGrid'
 function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
 
 let designRevision=null;
-const designForm=$('#designForm'), heroSelect=$('#heroImageSelect'), designMsg=$('#designMsg');
-function previewHero(){const id=heroSelect.value;const img=$('#heroPreview');img.src=id?'/media/'+encodeURIComponent(id):'/assets/hero-winter-mobile.webp';img.style.display='block';}
-heroSelect.addEventListener('change',previewHero);
+const designForm=$('#designForm'), designMsg=$('#designMsg');
+const coverEditors=[
+ {key:'hero_desktop_image_id',select:$('#heroDesktopSelect'),preview:$('#heroDesktopPreview'),file:$('#heroDesktopFile'),fallback:'/assets/hero-winter-desktop.webp',label:'Встроенная горизонтальная фотография',objectURL:null},
+ {key:'hero_mobile_image_id',select:$('#heroMobileSelect'),preview:$('#heroMobilePreview'),file:$('#heroMobileFile'),fallback:'/assets/hero-winter-mobile.webp',label:'Встроенная вертикальная фотография',objectURL:null}
+];
+function previewCover(c){
+ if(c.objectURL)URL.revokeObjectURL(c.objectURL);
+ c.objectURL=c.file.files[0]?URL.createObjectURL(c.file.files[0]):null;
+ c.preview.src=c.objectURL||(c.select.value?'/media/'+encodeURIComponent(c.select.value):c.fallback);
+}
+for(const c of coverEditors){
+ c.select.addEventListener('change',()=>{c.file.value='';previewCover(c)});
+ c.file.addEventListener('change',()=>previewCover(c));
+}
 async function loadDesignAdmin(){
  designRevision=null;designForm.querySelector('button').disabled=true;designMsg.textContent='Загрузка…';
  try{
-  const [x,media]=await Promise.all([api('/api/admin/design'),api('/api/admin/media')]);
-  const d=x.data||{};
-  heroSelect.replaceChildren(new Option('Встроенная зимняя фотография',''));
-  for(const item of media)heroSelect.add(new Option(item.filename+' · '+item.id,String(item.id)));
-  if(d.hero_image_id&&!Array.from(heroSelect.options).some(o=>o.value===String(d.hero_image_id)))heroSelect.add(new Option('Текущая фотография · '+d.hero_image_id,String(d.hero_image_id)));
-  heroSelect.value=d.hero_image_id?String(d.hero_image_id):'';
+  const [x,media]=await Promise.all([api('/api/admin/design'),api('/api/admin/media')]);const d=x.data||{};
+  for(const c of coverEditors){
+   c.select.replaceChildren(new Option(c.label,''));
+   for(const item of media)c.select.add(new Option(item.filename+' · '+item.id,String(item.id)));
+   const selected=Object.hasOwn(d,c.key)?d[c.key]:(c.key==='hero_desktop_image_id'?d.hero_image_id:null);
+   if(selected&&!Array.from(c.select.options).some(o=>o.value===String(selected)))c.select.add(new Option('Текущая фотография · '+selected,String(selected)));
+   c.select.value=selected?String(selected):'';c.file.value='';previewCover(c);
+  }
   designForm.elements.hero_layout.value=d.hero_layout==='split'?'split':'photo';
   designForm.elements.parallax.checked=d.parallax!==false;
   for(const [key,value] of Object.entries({background:'#071a13',accent:'#d6be91',text:'#f5efe3'}))designForm.elements[key].value=/^#[0-9a-f]{6}$/i.test(d[key]||'')?d[key]:value;
-  designForm.elements.imageFile.value='';previewHero();designRevision=x.revision;designMsg.textContent='';designForm.querySelector('button').disabled=!designRevision;
+  designRevision=x.revision;designMsg.textContent='';designForm.querySelector('button').disabled=!designRevision;
  }catch(e){designMsg.textContent='Не удалось загрузить настройки: '+e.message;}
 }
 designForm.addEventListener('submit',async e=>{
  e.preventDefault();if(!designRevision)return;const btn=designForm.querySelector('button');btn.disabled=true;designMsg.textContent='Сохранение…';
  try{
-  const data=Object.fromEntries(new FormData(designForm));let id=data.hero_image_id||null;
-  if(designForm.elements.imageFile.files[0]){
-   const fd=new FormData();fd.append('file',designForm.elements.imageFile.files[0]);
-   const uploaded=await api('/api/admin/media',{method:'POST',body:fd});id=String(uploaded.id);
+  const data=Object.fromEntries(new FormData(designForm));
+  const changes={hero_layout:data.hero_layout,parallax:designForm.elements.parallax.checked,background:data.background,accent:data.accent,text:data.text};
+  for(const c of coverEditors){
+   let id=c.select.value||null;
+   if(c.file.files[0]){
+    const fd=new FormData();fd.append('file',c.file.files[0]);
+    const uploaded=await api('/api/admin/media',{method:'POST',body:fd});id=String(uploaded.id);
+   }
+   changes[c.key]=id;
   }
-  const changes={hero_image_id:id,hero_layout:data.hero_layout,parallax:designForm.elements.parallax.checked,background:data.background,accent:data.accent,text:data.text};
+  changes.hero_image_id=changes.hero_desktop_image_id; // Compatibility with older storefronts.
   await api('/api/admin/design',{method:'PUT',body:JSON.stringify({revision:designRevision,changes})});
-  await loadDesignAdmin();designMsg.textContent='Дизайн сохранён. Обновите витрину; при доступном API изменения появятся на сайте.';
+  await loadDesignAdmin();
+  if(designRevision)designMsg.textContent='Дизайн сохранён. Обновите витрину.';
  }catch(e){designMsg.textContent='Не сохранено: '+e.message;}
  finally{btn.disabled=!designRevision;}
 });

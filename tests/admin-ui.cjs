@@ -5,13 +5,15 @@ const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
 const page=await browser.newPage({viewport:{width:393,height:873},isMobile:true,hasTouch:true});
 const card={id:'1',name:'DekSad',city:'Москва',category:'Организатор',status:'published',description:'Организация мероприятий',phone:'',email:'',website:'https://deksad.ru',social:'',featured:false,imageId:'2'};
 const project={id:'3',title:'Проект',category:'Свадьба',description:'Фото проекта',published:true,sortOrder:100,imageId:'2'};
-let updates=[];let records=[card,{...card,id:'5',name:'Черновик',status:'pending'}];let posts=0;
+let savedDesign={data:{hero_image_id:'4',hero_layout:'photo'},revision:'design-1'};let updates=[];let records=[card,{...card,id:'5',name:'Черновик',status:'pending'}];let posts=0;
 await page.route('http://test.local/**',async route=>{
  const req=route.request(),u=new URL(req.url()),p=u.pathname,m=req.method();
  if(p==='/admin')return route.fulfill({contentType:'text/html',body:fs.readFileSync('admin.html','utf8')});
  const ok=(v)=>route.fulfill({json:v});
  if(p==='/api/admin/session')return ok({authenticated:true});
  if(p==='/api/admin/stats')return ok({projects:1,providers:2,pending:1,media:2});
+ if(p==='/api/admin/design'&&m==='GET')return ok(savedDesign);
+ if(p==='/api/admin/design'&&m==='PUT'){const reqData=req.postDataJSON();updates.push({p,data:reqData});savedDesign={data:{...savedDesign.data,...reqData.changes},revision:'design-2'};return ok({revision:'design-2'});}
  if(p==='/api/admin/media'&&m==='GET')return ok([{id:'2',filename:'deksad-logo.webp'},{id:'4',filename:'project.jpg'}]);
  if(p==='/api/admin/media'&&m==='POST'){posts++;return ok({id:'9'})}
  if(p==='/api/admin/projects'&&m==='GET')return ok([project]);
@@ -55,6 +57,21 @@ await page.locator('#providerImageFile').setInputFiles({name:'logo.webp',mimeTyp
 await page.locator('#providerForm button[type=submit]').click();
 await page.getByText('Карточка добавлена.').waitFor();
 assert.equal(posts,1);assert.equal(records.at(-1).imageId,'9');
+await page.getByRole('button',{name:'Дизайн',exact:true}).click();
+await page.locator('#heroDesktopSelect').waitFor();
+await page.waitForFunction(()=>document.querySelector('#heroDesktopSelect').value==='4');
+assert.equal(await page.locator('#heroMobileSelect').inputValue(),'');
+await page.locator('#heroDesktopSelect').selectOption('2');
+await page.locator('#heroMobileSelect').selectOption('4');
+await page.locator('#designForm button[type=submit]').click();
+await page.getByText('Дизайн сохранён. Обновите витрину.').waitFor();
+let designUpdate=updates.at(-1).data.changes;
+assert.equal(designUpdate.hero_desktop_image_id,'2');assert.equal(designUpdate.hero_mobile_image_id,'4');
+await page.locator('#heroMobileFile').setInputFiles({name:'portrait.webp',mimeType:'image/webp',buffer:Buffer.from('test')});
+await page.locator('#designForm button[type=submit]').click();
+await page.getByText('Дизайн сохранён. Обновите витрину.').waitFor();
+designUpdate=updates.at(-1).data.changes;
+assert.equal(designUpdate.hero_desktop_image_id,'2');assert.equal(designUpdate.hero_mobile_image_id,'9');
 assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile horizontal overflow');
 console.log('PASS: list-first, string IDs, edit/save, choose existing photo, moderation, project edit, upload, create, mobile width');
 await browser.close();

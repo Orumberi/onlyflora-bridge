@@ -8,9 +8,9 @@
 <meta name="theme-color" content="#061812">
 <link rel="canonical" href="https://deksad.ru/">
 <link rel="icon" href="assets/deksad-logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=1.1.1-editorial">
+<link rel="stylesheet" href="styles.css?v=5-two-covers">
 </head>
-<body>
+<body class="has-editorial-hero">
 <header class="site-header">
   <a class="brand" href="#top" aria-label="DekSad — на главную">
     <img src="assets/deksad-logo.svg" alt="">
@@ -27,7 +27,7 @@
 </header>
 
 <main id="top">
-  <section class="hero">
+  <section class="hero hero-photo-layout hero-has-photo hero-original-winter">
     <div class="hero-glow"></div>
     <div class="hero-logo-wrap reveal"><img src="assets/deksad-logo.svg" alt="DekSad — Event Organization & Floral Design" class="hero-logo"></div>
     <div class="hero-copy reveal">
@@ -39,6 +39,10 @@
         <a class="btn ghost" href="#contact">Обсудить событие</a>
       </div>
     </div>
+    <picture class="hero-art" aria-hidden="true">
+      <source media="(max-width: 600px), (max-width: 1200px) and (orientation: portrait)" srcset="assets/hero-winter-mobile.webp">
+      <img src="assets/hero-winter-desktop.webp" alt="" width="1671" height="941" fetchpriority="high" decoding="async">
+    </picture>
     <nav class="hero-editorial-links" aria-label="Направления DekSad">
       <a href="#floristry">Флористика</a>
       <a href="#events">События</a>
@@ -69,10 +73,10 @@
   <section class="section portfolio" id="portfolio">
     <div class="section-head">
       <div><p class="eyebrow">ПОРТФОЛИО</p><h2>Проекты DekSad</h2></div>
-      <p>Фото и проекты добавляются через админку и появляются здесь автоматически.</p>
+      <p>Флористика, декор и оформление событий.</p>
     </div>
     <div id="projectsGrid" class="projects-grid">
-      <div class="empty-card">Первые проекты скоро появятся здесь.</div>
+      <div class="empty-card">Портфолио пока не загружено.</div>
     </div>
   </section>
 
@@ -93,10 +97,10 @@
       </label>
       <button class="btn primary" type="submit">Найти</button>
     </form>
-    <div id="providersGrid" class="provider-grid"></div>
+    <div id="providersGrid" class="provider-grid"><div class="empty-card">Каталог пока не загружен.</div></div>
 
     <div class="provider-cta">
-      <div><p class="eyebrow">ДЛЯ ПРОФЕССИОНАЛОВ</p><h3>Хотите появиться в каталоге?</h3><p>Организаторы, декораторы, флористы и другие специалисты могут отправить заявку. После модерации карточка появится в поиске.</p></div>
+      <div><p class="eyebrow">ДЛЯ ПРОФЕССИОНАЛОВ</p><h3>Хотите появиться в каталоге?</h3><p>Организаторы, декораторы, флористы и другие специалисты могут связаться с нами по поводу размещения.</p></div>
       <button class="btn ghost" id="offerBtn" type="button">Предложить услуги</button>
     </div>
   </section>
@@ -143,12 +147,13 @@
       <label class="full"><span>Сайт</span><input name="website"></label>
       <label class="full"><span>О себе / услугах</span><textarea name="description" rows="5"></textarea></label>
     </div>
-    <p class="form-note">Нужен хотя бы один контакт: телефон, email или соцсеть.</p>
+    <p class="form-note">Укажите контакт для связи по заявке.</p>
     <button class="btn primary" type="submit">Отправить на модерацию</button>
+    <button class="btn ghost hidden" id="offerMail" type="button">Подготовить письмо вместо заявки</button>
     <div id="offerMsg" class="form-msg"></div>
   </form>
 </dialog>
 
-<script src="script.js?v=1.1.1-editorial" defer></script>
+<script src="script.js?v=5-two-covers" defer></script>
 </body>
 </html>

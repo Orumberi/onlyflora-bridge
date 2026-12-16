@@ -57,7 +57,7 @@ async function loadContent(){
   if(tel){const a=qs('#contactPhone');a.textContent=data.contactPhone;a.href='tel:'+tel;a.classList.remove('hidden')}
  }catch(e){/* Retain static content. */}
 }
-function preload(url){return new Promise((resolve,reject)=>{const img=new Image(),timer=setTimeout(()=>reject(new Error('image timeout')),6500);img.onload=()=>{clearTimeout(timer);resolve(url)};img.onerror=()=>{clearTimeout(timer);reject(new Error('image unavailable'))};img.src=url;})}
+function preload(url){return new Promise((resolve,reject)=>{const img=new Image(),timer=setTimeout(()=>reject(new Error('image timeout')),6500);img.onload=()=>{clearTimeout(timer);resolve(img)};img.onerror=()=>{clearTimeout(timer);reject(new Error('image unavailable'))};img.src=url;})}
 async function loadDesign(){
  try{
   const d=await publicJSON('/api/design');if(!d||typeof d!=='object')return;
@@ -69,7 +69,7 @@ async function loadDesign(){
   const id=imageId(d.hero_image_id);
   if(id&&id!=='1'){
    const url=mediaURL(id);
-   try{await preload(url);qs('.hero-art source').srcset=url;qs('.hero-art img').src=url;hero.classList.remove('hero-original-winter');hero.classList.add('hero-custom-photo')}
+   try{const uploaded=await preload(url);const art=qs('.hero-art img');art.width=uploaded.naturalWidth;art.height=uploaded.naturalHeight;art.style.maxWidth='min(100%, '+uploaded.naturalWidth+'px)';qs('.hero-art source').srcset=url;art.src=url;hero.classList.remove('hero-original-winter');hero.classList.add('hero-custom-photo')}
    catch{/* Keep last built-in winter photo if upstream photo fails. */}
   }
  }catch(e){/* No dependency on upstream design. */}

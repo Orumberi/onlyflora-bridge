@@ -58,20 +58,54 @@ async function loadContent(){
  }catch(e){/* Retain static content. */}
 }
 function preload(url){return new Promise((resolve,reject)=>{const img=new Image(),timer=setTimeout(()=>reject(new Error('image timeout')),6500);img.onload=()=>{clearTimeout(timer);resolve(img)};img.onerror=()=>{clearTimeout(timer);reject(new Error('image unavailable'))};img.src=url;})}
+const isPortraitCover=matchMedia('(max-width: 600px), (max-width: 1200px) and (orientation: portrait)');
+let currentDesign=null;
+let photoGeneration=0;
+function chosenPhotos(d){
+ const legacy=imageId(d.hero_image_id);
+ return {
+  desktop:imageId(Object.hasOwn(d,'hero_desktop_image_id')?d.hero_desktop_image_id:legacy),
+  mobile:imageId(d.hero_mobile_image_id)
+ };
+}
+async function setCover(){
+ if(!currentDesign||currentDesign.hero_layout==='split')return;
+ const generation=++photoGeneration;
+ const ids=chosenPhotos(currentDesign);
+ const mobile=isPortraitCover.matches;
+ const id=mobile?ids.mobile:ids.desktop;
+ if(!id||(!mobile&&id==='1'))return; // Built-in portrait and the locally saved landscape original.
+ const url=mediaURL(id);
+ try{
+  const loaded=await preload(url);
+  if(generation!==photoGeneration)return;
+  if(mobile){
+   qs('.hero-art source').srcset=url;
+   hero.style.setProperty('--mobile-hero-image','url("'+url+'")');
+   hero.style.setProperty('--mobile-photo-width',loaded.naturalWidth+'px');
+   hero.style.setProperty('--mobile-frame-height',Math.min(220,100*loaded.naturalHeight/loaded.naturalWidth)+'vw');
+   hero.classList.remove('hero-original-winter');
+   hero.classList.add('hero-mobile-custom');
+  }else{
+   const art=qs('.hero-art img');art.width=loaded.naturalWidth;art.height=loaded.naturalHeight;
+   art.style.maxWidth='min(100%, '+loaded.naturalWidth+'px)';
+   hero.style.setProperty('--desktop-photo-width',loaded.naturalWidth+'px');
+   hero.style.setProperty('--desktop-stage-height',Math.min(100,100*loaded.naturalHeight/loaded.naturalWidth)+'vw');
+   art.src=url;hero.classList.add('hero-desktop-custom');
+  }
+ }catch{/* Leave the correct built-in photograph if the chosen upload is unavailable. */}
+}
+isPortraitCover.addEventListener('change',setCover);
 async function loadDesign(){
  try{
   const d=await publicJSON('/api/design');if(!d||typeof d!=='object')return;
+  currentDesign=d;
   for(const [key,prop] of [['background','--bg'],['accent','--gold2'],['text','--ink']])if(/^#[0-9a-f]{6}$/i.test(d[key]||''))document.documentElement.style.setProperty(prop,d[key]);
   parallaxEnabled=d.parallax!==false;if(!parallaxEnabled)hero.style.setProperty('--hero-shift','0px');
   if(d.hero_layout==='split'){
     hero.classList.remove('hero-photo-layout','hero-has-photo','hero-original-winter');document.body.classList.remove('has-editorial-hero');return;
   }
-  const id=imageId(d.hero_image_id);
-  if(id&&id!=='1'){
-   const url=mediaURL(id);
-   try{const uploaded=await preload(url);const art=qs('.hero-art img');art.width=uploaded.naturalWidth;art.height=uploaded.naturalHeight;art.style.maxWidth='min(100%, '+uploaded.naturalWidth+'px)';qs('.hero-art source').srcset=url;art.src=url;hero.classList.remove('hero-original-winter');hero.classList.add('hero-custom-photo')}
-   catch{/* Keep last built-in winter photo if upstream photo fails. */}
-  }
+  await setCover();
  }catch(e){/* No dependency on upstream design. */}
 }
 const photo=(id,title,cls='')=>mediaURL(id)?'<img '+(cls?'class="'+cls+'" ':'')+'src="'+mediaURL(id)+'" alt="'+esc(title||'')+'" loading="lazy">':'';

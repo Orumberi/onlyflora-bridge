@@ -17,14 +17,16 @@ const server=http.createServer(async(req,res)=>{
 async function open(browser,url,width,height,design,source=desktop){
  const page=await browser.newPage({viewport:{width,height},reducedMotion:'reduce'});
  const errors=[];page.on('pageerror',e=>errors.push(String(e)));
- await page.route(endpoint+'/**',async route=>{
+ const handle=async route=>{
   const p=new URL(route.request().url()).pathname;
-  if(p.startsWith('/media/'))return route.fulfill({path:path.join(root,source),contentType:types[path.extname(source)]});
+  if(p.startsWith('/media/'))return route.fulfill({path:path.join(root,p==='/media/3'?mobile:source),contentType:types[path.extname(p==='/media/3'?mobile:source)]});
   const data=p==='/api/design'?design:p==='/api/content'?{data:{heroTitle:'Создаём атмосферу, в которой хочется остаться'}}:[];
   return route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
- });
+ };
+ await page.route(endpoint+'/**',handle);
+ await page.route(url+'/api/**',handle);
+ await page.route(url+'/media/**',handle);
  await page.goto(url);
- if(design.hero_image_id==='2')await page.locator('.hero-custom-photo').waitFor();
  if(design.hero_layout==='split')await page.locator('.hero:not(.hero-has-photo)').waitFor();
  return {page,errors};
 }
@@ -35,41 +37,46 @@ async function open(browser,url,width,height,design,source=desktop){
  const design={hero_layout:'photo',hero_image_id:'1',parallax:true};
  try{
   await fs.mkdir(path.join(root,'test-screenshots'),{recursive:true});
-  for(const [w,h] of [[320,568],[390,844],[600,900],[768,1024],[1024,768],[1440,900],[1920,1080],[2560,1440]]){
+  for(const [w,h] of [[320,568],[390,844],[600,900],[768,1024],[980,1800],[1024,768],[1440,900],[1920,1080],[2560,1440]]){
    const {page,errors}=await open(browser,url,w,h,design);
+   const portrait=w<=600||(w<=1200&&h>w);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth===innerWidth),true,'horizontal overflow '+w);
-   if(w<=600){
-    assert(await page.locator('.hero-title-editorial').isVisible());
+   if(portrait){
+    assert(await page.locator('.hero-title-editorial').isVisible(),'mobile title '+w);
+    assert(await page.locator('#menuBtn').isVisible(),'mobile menu '+w);
     assert(!(await page.locator('.hero-art').isVisible()));
     assert((await page.evaluate(()=>getComputedStyle(document.querySelector('.hero'),'::before').backgroundImage)).includes(mobile));
     const links=page.locator('.hero-editorial-actions a');
     for(const link of await links.all()){const box=await link.boundingBox();assert(box.x>=0&&box.x+box.width<=w+1);}
-    if(w<=430){const box=await page.locator('.hero-editorial-actions').boundingBox();assert(box.y+48<=h+3);}
+    if(w<=430||w===980){const box=await page.locator('.hero-editorial-actions').boundingBox();assert(box.y+box.height<=h+3,'buttons outside screen '+w);}
    }else{
     assert(await page.locator('.hero-title-standard').isVisible());
-    const photo=page.locator('.hero-art img');
-    await photo.evaluate(async img=>img.decode());
+    const photo=page.locator('.hero-art img');await photo.evaluate(async img=>img.decode());
     const d=await photo.evaluate(img=>{const r=img.getBoundingClientRect();return {w:r.width,h:r.height,nw:img.naturalWidth,nh:img.naturalHeight,src:img.currentSrc,fit:getComputedStyle(img).objectFit}});
-    assert(d.src.includes(desktop));assert.equal(d.nw,1671);assert.equal(d.nh,941);
-    assert(d.w<=d.nw+1&&d.h<=d.nh+1,'photo enlarged '+JSON.stringify(d));assert.equal(d.fit,'scale-down');
+    assert(d.src.includes(desktop));assert.equal(d.nw,1671);assert.equal(d.nh,941);assert(d.w<=d.nw+1&&d.h<=d.nh+1,'photo enlarged '+JSON.stringify(d));assert.equal(d.fit,'scale-down');
+    if(w<=1671)assert(d.w>=w*.97,'banner narrower than screen '+w);
     assert(await page.locator('.hero-actions a').first().isVisible());
-    assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.hero'),'::before').display),'none');
    }
-   if([390,768,1440,1920,2560].includes(w))await page.screenshot({path:path.join(root,'test-screenshots',w+'.png')});
+   if([390,768,980,1440,1920,2560].includes(w))await page.screenshot({path:path.join(root,'test-screenshots',w+'.png')});
    assert.deepEqual(errors,[]);await page.close();console.log(w+'×'+h+': PASS');
   }
-  for(const [w,h,src] of [[390,844,desktop],[1440,900,mobile],[1440,900,'assets/deksad-logo.svg']]){
-   const {page,errors}=await open(browser,url,w,h,{...design,hero_image_id:'2'},src);
-   const img=page.locator('.hero-art img');await img.evaluate(async el=>el.decode());
-   assert(await img.isVisible());
-   const d=await img.evaluate(el=>({w:el.getBoundingClientRect().width,h:el.getBoundingClientRect().height,nw:el.naturalWidth,nh:el.naturalHeight,src:el.currentSrc,fit:getComputedStyle(el).objectFit}));
-   assert(d.src.includes('/media/2'));assert.equal(d.fit,'scale-down');
-   assert(d.w<=d.nw+1&&d.h<=d.nh+1,'custom photo enlarged '+JSON.stringify(d));
-   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth===innerWidth),true);
-   assert.deepEqual(errors,[]);await page.close();
-  }
+  const both={...design,hero_desktop_image_id:'2',hero_mobile_image_id:'3'};
+  const {page:independent,errors}=await open(browser,url,1440,900,both);
+  await independent.locator('.hero-desktop-custom').waitFor();
+  assert((await independent.locator('.hero-art img').getAttribute('src')).endsWith('/media/2'));
+  assert(await independent.locator('.hero-title-standard').isVisible());
+  await independent.setViewportSize({width:980,height:1800});
+  await independent.locator('.hero-mobile-custom').waitFor();
+  assert((await independent.evaluate(()=>getComputedStyle(document.querySelector('.hero'),'::before').backgroundImage)).includes('/media/3'));
+  assert(await independent.locator('.hero-title-editorial').isVisible());
+  await independent.setViewportSize({width:1440,height:900});
+  assert((await independent.locator('.hero-art img').getAttribute('src')).endsWith('/media/2'));
+  assert.deepEqual(errors,[]);await independent.close();
+  const {page:small}=await open(browser,url,1440,900,{...design,hero_desktop_image_id:'2'},'assets/deksad-logo.svg');
+  await small.locator('.hero-desktop-custom').waitFor();const img=small.locator('.hero-art img');await img.evaluate(async el=>el.decode());
+  const d=await img.evaluate(el=>({w:el.getBoundingClientRect().width,h:el.getBoundingClientRect().height,nw:el.naturalWidth,nh:el.naturalHeight,fit:getComputedStyle(el).objectFit}));assert(d.w<=d.nw+1&&d.h<=d.nh+1,'small photo enlarged '+JSON.stringify(d));await small.close();
   const {page}=await open(browser,url,1440,900,{hero_layout:'split'});
   assert(!(await page.locator('.hero-art').isVisible()));assert(await page.locator('.hero-logo-wrap').isVisible());await page.close();
-  console.log('Custom uploads and split fallback: PASS');
+  console.log('Independent covers, portrait desktop mode, small image, split fallback: PASS');
  }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;}).finally(()=>server.close());

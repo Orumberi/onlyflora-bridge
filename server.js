@@ -10,6 +10,28 @@ app.set("trust proxy", 1);
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 
+/* Standalone DekSad storefront: CORS is limited to already-public routes. Never grant cross-origin access to admin, OAuth or bridge routes. */
+const storefrontOrigins = new Set(["https://deksad.ru","https://www.deksad.ru","https://orumberi-onlyflora-bridge-8695.twc1.net"]);
+app.use((req,res,next)=>{
+ const read = ["/api/content","/api/design","/api/projects","/api/providers"].includes(req.path);
+ const submit = req.path==="/api/providers/submit";
+ if(!read&&!submit)return next();
+ const origin=req.get("Origin");
+ res.vary("Origin");
+ if(!storefrontOrigins.has(origin))return next();
+ if((read&&(req.method==="GET"||req.method==="HEAD"))||(submit&&req.method==="POST")||req.method==="OPTIONS"){
+  res.set("Access-Control-Allow-Origin",origin);
+  if(req.method==="OPTIONS"){
+   res.set("Access-Control-Allow-Methods",read?"GET, HEAD, OPTIONS":"POST, OPTIONS");
+   res.set("Access-Control-Allow-Headers","Content-Type");
+   res.set("Access-Control-Max-Age","600");
+   return res.sendStatus(204);
+  }
+ }
+ next();
+});
+
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 12 * 1024 * 1024 },
@@ -679,6 +701,24 @@ async function extendedCall(name,args){
  }
  throw Error("Unknown tool");
 }
+
+app.get("/api/admin/design",requireAdmin,dbGuard,async(_req,res)=>{
+ res.set("Cache-Control","no-store");
+ res.json(await extendedCall("get_design",{}));
+});
+app.put("/api/admin/design",requireAdmin,dbGuard,async(req,res)=>{
+ try{
+  const args=req.body||{};
+  res.json(await extendedCall("update_design",{revision:args.revision,changes:args.changes}));
+ }catch(e){
+  const msg=e.message||"";
+  if(msg==="Revision conflict; read current content first")return res.status(409).json({error:"Настройки изменились. Откройте раздел заново."});
+  if(["Invalid fields","Invalid image ID","Invalid color","Image not found"].includes(msg))return res.status(400).json({error:"Проверьте выбранные настройки и фотографию."});
+  console.error("Admin design update failed",e.message);
+  res.status(500).json({error:"Не удалось сохранить дизайн"});
+ }
+});
+
 app.get("/api/design",dbGuard,async(_req,res)=>{
  const {rows:[row]}=await pool.query("SELECT data FROM bridge_design WHERE id=1");
  res.json(row?.data||{});

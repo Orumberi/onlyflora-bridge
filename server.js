@@ -593,6 +593,13 @@ const str={type:"string"}, idSchema={type:"string",pattern:"^[1-9][0-9]{0,17}$"}
 const projectFields={title:str,category:str,description:str,image_id:{anyOf:[idSchema,{type:"null"}]},sort_order:{type:"integer"},published:{type:"boolean"}};
 const providerFields={name:str,city:str,category:str,description:str,phone:str,email:str,website:str,social:str,image_id:{anyOf:[idSchema,{type:"null"}]},status:{type:"string",enum:["pending","published","rejected"]},featured:{type:"boolean"}};
 const designFields={background:str,accent:str,text:str,hero_image_id:{anyOf:[idSchema,{type:"null"}]},hero_desktop_image_id:{anyOf:[idSchema,{type:"null"}]},hero_mobile_image_id:{anyOf:[idSchema,{type:"null"}]},parallax:{type:"boolean"},hero_layout:{type:"string",enum:["split","photo"]}};
+const serviceKeys=["weddings","floristry","decor","events"];
+for(const key of serviceKeys){
+ designFields["service_"+key+"_title"]=str;
+ designFields["service_"+key+"_description"]=str;
+ designFields["service_"+key+"_image_id"]={anyOf:[idSchema,{type:"null"}]};
+}
+const isServiceImage=k=>/^service_(weddings|floristry|decor|events)_image_id$/.test(k);
 function tool(name,description,properties={},required=[],readOnly=false){
  return {name,description,inputSchema:{type:"object",properties,required,additionalProperties:false},annotations:{readOnlyHint:readOnly,destructiveHint:!readOnly,openWorldHint:false}};
 }
@@ -621,19 +628,19 @@ function validatedPatch(entity,patch){
  const out={};
  for(const [k,v] of Object.entries(patch)){
   if(!Object.hasOwn(entityConfigs[entity].fields,k))throw Error("Invalid fields");
-  if(["image_id","hero_image_id","hero_desktop_image_id","hero_mobile_image_id"].includes(k)){if(v!==null&&!validId(v))throw Error("Invalid image ID");}
+  if(["image_id","hero_image_id","hero_desktop_image_id","hero_mobile_image_id"].includes(k)||isServiceImage(k)){if(v!==null&&!validId(v))throw Error("Invalid image ID");}
   else if(["published","featured","parallax"].includes(k)){if(typeof v!=="boolean")throw Error("Invalid fields");}
   else if(k==="sort_order"){if(!Number.isInteger(v)||Math.abs(v)>100000)throw Error("Invalid fields");}
   else if(["background","accent","text"].includes(k)){if(typeof v!=="string"||!/^#[0-9a-fA-F]{6}$/.test(v))throw Error("Invalid color");}
   else if(k==="hero_layout"){if(!["split","photo"].includes(v))throw Error("Invalid fields");}
   else if(k==="status"){if(!["pending","published","rejected"].includes(v))throw Error("Invalid fields");}
-  else {if(typeof v!=="string"||v.length>(k==="description"?3000:300))throw Error("Invalid fields");if(["title","name"].includes(k)&&!v.trim())throw Error("Invalid fields");if(k==="website"&&v&&!/^https?:\/\//i.test(v))throw Error("Invalid website");if(k==="social"&&v&&!/^https?:\/\//i.test(v)&&!/^@[a-zA-Z0-9_.-]+$/.test(v))throw Error("Invalid website");}
+  else {if(typeof v!=="string"||v.length>(k.startsWith("service_")?(k.endsWith("_description")?600:100):k==="description"?3000:300))throw Error("Invalid fields");if((["title","name"].includes(k)||/^service_.*_title$/.test(k))&&!v.trim())throw Error("Invalid fields");if(k==="website"&&v&&!/^https?:\/\//i.test(v))throw Error("Invalid website");if(k==="social"&&v&&!/^https?:\/\//i.test(v)&&!/^@[a-zA-Z0-9_.-]+$/.test(v))throw Error("Invalid website");}
   out[k]=v;
  }
  return out;
 }
 async function checkImage(c,patch){
- for(const k of ["image_id","hero_image_id","hero_desktop_image_id","hero_mobile_image_id"])if(patch[k]!=null && !(await c.query("SELECT 1 FROM media WHERE id=$1",[patch[k]])).rowCount)throw Error("Image not found");
+ for(const k of ["image_id","hero_image_id","hero_desktop_image_id","hero_mobile_image_id",...serviceKeys.map(key=>"service_"+key+"_image_id")])if(patch[k]!=null && !(await c.query("SELECT 1 FROM media WHERE id=$1",[patch[k]])).rowCount)throw Error("Image not found");
 }
 async function createEntity(entity,fields){
  const cfg=entityConfigs[entity],patch=validatedPatch(entity,fields);

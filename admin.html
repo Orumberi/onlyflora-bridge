@@ -53,6 +53,7 @@
       <button data-view="dashboard" class="active">Обзор</button>
       <button data-view="content">Сайт</button>
       <button data-view="design">Дизайн</button>
+      <button data-view="services">Услуги</button>
       <button data-view="projects">Проекты</button>
       <button data-view="providers">Организаторы</button>
       <button data-view="requests">Заявки</button>
@@ -112,6 +113,12 @@
       </form>
     </section>
 
+    <section id="view-services" class="view hidden">
+      <form id="servicesForm" class="form-grid">
+        <div id="serviceEditors" class="field full form-grid"></div>
+        <div class="field full"><button type="submit" class="btn" disabled>Сохранить услуги</button><p id="servicesMsg" role="status" class="status-message"></p><a href="https://deksad.ru/#services" target="_blank" rel="noopener">Открыть витрину</a></div>
+      </form>
+    </section>
     <section id="view-projects" class="view hidden">
       <div class="editor-toolbar"><button class="btn" type="button" id="newProject">Добавить проект</button><button class="btn secondary" type="button" id="refreshProjects">Обновить</button></div>
       <p class="status-message" role="status" id="projectsMsg"></p>
@@ -165,7 +172,7 @@ function showApp(){$('#login').classList.add('hidden');$('#app').classList.remov
 $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({password:$('#password').value})});showApp()}catch(err){$('#loginMsg').textContent='Не вошло: '+err.message;$('#loginMsg').classList.remove('hidden')}})
 $('#logout').onclick=async()=>{await api('/api/admin/logout',{method:'POST',body:'{}'}).catch(()=>{});showLogin()}
 $$('.nav button').forEach(b=>b.onclick=()=>openView(b.dataset.view));
-async function openView(name){$$('.view').forEach(v=>v.classList.add('hidden'));$('#view-'+name).classList.remove('hidden');$$('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name));$('#title').textContent={dashboard:'Обзор',content:'Сайт',design:'Дизайн',projects:'Проекты',providers:'Организаторы',requests:'Заявки',media:'Фото'}[name];if(name==='dashboard')loadStats();if(name==='content')loadContent();if(name==='design')loadDesignAdmin();if(name==='projects')loadProjects();if(name==='providers')loadProviders();if(name==='requests')loadRequests();if(name==='media')loadMedia()}
+async function openView(name){$$('.view').forEach(v=>v.classList.add('hidden'));$('#view-'+name).classList.remove('hidden');$$('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name));$('#title').textContent={dashboard:'Обзор',content:'Сайт',design:'Дизайн',services:'Услуги',projects:'Проекты',providers:'Организаторы',requests:'Заявки',media:'Фото'}[name];if(name==='dashboard')loadStats();if(name==='content')loadContent();if(name==='design')loadDesignAdmin();if(name==='services')loadServicesAdmin();if(name==='projects')loadProjects();if(name==='providers')loadProviders();if(name==='requests')loadRequests();if(name==='media')loadMedia()}
 async function loadStats(){const s=await api('/api/admin/stats');$('#stats').innerHTML=[['Проекты',s.projects],['Организаторы',s.providers],['Новые заявки',s.pending],['Фото',s.media]].map(x=>'<div class="card stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('')}
 async function loadContent(){const x=await api('/api/content');for(const [k,v] of Object.entries(x.data||{})){const el=$('#contentForm [name="'+k+'"]');if(el)el.value=v||''}}
 $('#contentForm').addEventListener('submit',async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));await api('/api/admin/content',{method:'PUT',body:JSON.stringify(data)});alert('Сохранено')})
@@ -328,6 +335,66 @@ designForm.addEventListener('submit',async e=>{
   if(designRevision)designMsg.textContent='Дизайн сохранён. Обновите витрину.';
  }catch(e){designMsg.textContent='Не сохранено: '+e.message;}
  finally{btn.disabled=!designRevision;}
+});
+
+
+const serviceDefaults=[["weddings","Свадьбы","Концепция, церемония, банкет, флористика и детали в одном визуальном языке."],["floristry","Флористика","Живые композиции с естественным ростом растений, воздухом и выразительным силуэтом."],["decor","Декор","Текстиль, сервировка, предметы и пространство, которые поддерживают общую идею."],["events","События","От камерного ужина до большого события — с вниманием к сценарию, эстетике и гостям."]];
+const servicesForm=$('#servicesForm'),servicesMsg=$('#servicesMsg'),servicesButton=servicesForm.querySelector('button');
+let servicesRevision=null,servicesBusy=false;
+const serviceEditors=serviceDefaults.map(([key,title,description])=>{
+ const card=document.createElement('div');card.className='card field cover-editor';
+ card.innerHTML='<h2 class="cover-heading">'+esc(title)+'</h2><label>Название</label><input name="title" maxlength="100" required><label>Описание</label><textarea name="description" maxlength="600"></textarea><label>Фотография из фототеки</label><select name="image"><option value="">Без фотографии</option></select><img class="hero-preview hidden" alt="Предпросмотр услуги"><label>Или загрузить новую фотографию</label><input type="file" accept="image/jpeg,image/png,image/webp,image/gif"><small class="cover-note">Рекомендуется фотография 4:3 или вертикальная.</small>';
+ $('#serviceEditors').append(card);
+ const editor={key,title,description,card,titleInput:card.querySelector('input[name=title]'),descriptionInput:card.querySelector('textarea'),select:card.querySelector('select'),file:card.querySelector('input[type=file]'),preview:card.querySelector('img'),objectURL:null};
+ editor.select.addEventListener('change',()=>{editor.file.value='';previewService(editor)});
+ editor.file.addEventListener('change',()=>previewService(editor));
+ return editor;
+});
+function previewService(c){
+ if(c.objectURL)URL.revokeObjectURL(c.objectURL);
+ c.objectURL=c.file.files[0]?URL.createObjectURL(c.file.files[0]):null;
+ const url=c.objectURL||(c.select.value?'/media/'+encodeURIComponent(c.select.value):'');
+ if(url)c.preview.src=url;else c.preview.removeAttribute('src');
+ c.preview.classList.toggle('hidden',!url);
+}
+async function loadServicesAdmin(){
+ if(servicesBusy)return;
+ servicesRevision=null;servicesButton.disabled=true;servicesMsg.textContent='Загрузка…';
+ try{
+  const [x,media]=await Promise.all([api('/api/admin/design'),api('/api/admin/media')]);const d=x.data||{};
+  for(const c of serviceEditors){
+   const prefix='service_'+c.key+'_';
+   c.titleInput.value=d[prefix+'title']??c.title;c.descriptionInput.value=d[prefix+'description']??c.description;
+   c.select.replaceChildren(new Option('Без фотографии',''));
+   for(const item of media)c.select.add(new Option(item.filename+' · '+item.id,String(item.id)));
+   const selected=d[prefix+'image_id'];
+   if(selected&&!Array.from(c.select.options).some(o=>o.value===String(selected)))c.select.add(new Option('Текущая фотография · '+selected,String(selected)));
+   c.select.value=selected?String(selected):'';c.file.value='';previewService(c);
+  }
+  servicesRevision=x.revision;servicesMsg.textContent='';
+ }catch(e){servicesMsg.textContent='Не удалось загрузить: '+e.message;}
+ finally{servicesButton.disabled=!servicesRevision;}
+}
+servicesForm.addEventListener('submit',async e=>{
+ e.preventDefault();if(!servicesRevision||servicesBusy)return;
+ servicesBusy=true;servicesButton.disabled=true;servicesMsg.textContent='Сохранение…';
+ try{
+  const changes={};
+  for(const c of serviceEditors){
+   const prefix='service_'+c.key+'_';
+   changes[prefix+'title']=c.titleInput.value.trim();changes[prefix+'description']=c.descriptionInput.value.trim();
+   let id=c.select.value||null;
+   if(c.file.files[0]){
+    const fd=new FormData();fd.append('file',c.file.files[0]);
+    const uploaded=await api('/api/admin/media',{method:'POST',body:fd});id=String(uploaded.id);
+    c.select.add(new Option(c.file.files[0].name+' · '+id,id));c.select.value=id;c.file.value='';previewService(c);
+   }
+   changes[prefix+'image_id']=id;
+  }
+  await api('/api/admin/design',{method:'PUT',body:JSON.stringify({revision:servicesRevision,changes})});
+  servicesBusy=false;await loadServicesAdmin();if(servicesRevision)servicesMsg.textContent='Услуги сохранены. Обновите витрину.';
+ }catch(e){servicesMsg.textContent='Не сохранено: '+e.message;}
+ finally{servicesBusy=false;servicesButton.disabled=!servicesRevision;}
 });
 
 api('/api/admin/session').then(s=>s.authenticated?showApp():showLogin()).catch(showLogin)

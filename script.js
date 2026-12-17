@@ -96,10 +96,23 @@ async function setCover(){
  }catch{/* Leave the correct built-in photograph if the chosen upload is unavailable. */}
 }
 isPortraitCover.addEventListener('change',setCover);
+function applyServices(d){
+ qsa('[data-service]').forEach(card=>{
+  const prefix='service_'+card.dataset.service+'_';
+  const title=d[prefix+'title'],description=d[prefix+'description'];
+  if(typeof title==='string'&&title.trim())card.querySelector('h3').textContent=title;
+  if(typeof description==='string')card.querySelector('p').textContent=description;
+  const url=mediaURL(d[prefix+'image_id']);if(!url)return;
+  const img=document.createElement('img');img.className='service-photo';img.alt='';img.loading='lazy';img.decoding='async';
+  img.addEventListener('load',()=>card.classList.add('has-photo'),{once:true});
+  img.addEventListener('error',()=>{img.remove();card.classList.remove('has-photo')},{once:true});
+  card.prepend(img);img.src=url;
+ });
+}
 async function loadDesign(){
  try{
   const d=await publicJSON('/api/design');if(!d||typeof d!=='object')return;
-  currentDesign=d;
+  currentDesign=d;applyServices(d);
   for(const [key,prop] of [['background','--bg'],['accent','--gold2'],['text','--ink']])if(/^#[0-9a-f]{6}$/i.test(d[key]||''))document.documentElement.style.setProperty(prop,d[key]);
   parallaxEnabled=d.parallax!==false;if(!parallaxEnabled)hero.style.setProperty('--hero-shift','0px');
   if(d.hero_layout==='split'){

@@ -15,6 +15,64 @@
   installMobilePagination();
   installProductCategoryImages();
 
+  installTouchAndCheckoutFix();
+
+  function installTouchAndCheckoutFix() {
+    if (document.getElementById("of-touch-checkout-fix")) return;
+    const style = document.createElement("style");
+    style.id = "of-touch-checkout-fix";
+    style.textContent = `
+      @media (hover: none), (pointer: coarse) {
+        ul.product-list li[data-product-id] .product_info {
+          display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important;
+        }
+        ul.product-list li[data-product-id] .product:hover,
+        ul.product-list li[data-product-id] .product:active { background-color:#fff!important;opacity:1!important; }
+        ul.product-list li[data-product-id] .image { cursor:pointer; }
+      }
+      .of-duplicate-checkout-header { display:none!important; }
+    `;
+    document.head.append(style);
+    const touch = () => matchMedia("(hover: none), (pointer: coarse)").matches;
+    // The native theme handles touch as hover. On touch, open only the verified
+    // product link when the picture or name is tapped; preserve all cart controls.
+    document.addEventListener("click", event => {
+      if (!touch() || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      const target = event.target instanceof Element ? event.target : null;
+      const area = target?.closest("ul.product-list li[data-product-id] .image, ul.product-list li[data-product-id] .product_title");
+      if (!area || target.closest("button,input,select,textarea,.rating,.product_buttons,.list_buttons")) return;
+      const card = area.closest("li[data-product-id]");
+      const link = [...card.querySelectorAll("a[href]")].find(a => a.querySelector(".product_title")) || card.querySelector("a.product_link[href]");
+      if (!link || new URL(link.href, location.href).origin !== location.origin) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      location.assign(link.href);
+    }, true);
+
+    // Checkout template adds another logo and contact block even with the
+    // normal page header present. Remove only the local duplicate, not the
+    // main header or checkout controls. Keep the compact header if needed.
+    const dedupeCheckout = () => {
+      const order = document.getElementById("js-order-page");
+      const primary = document.querySelector(".header .logo_holder .logo_link");
+      if (!order || !primary || !primary.getClientRects().length) return;
+      const siblings = [...order.parentElement.children];
+      const end = siblings.indexOf(order);
+      const logo = siblings.slice(0, end).reverse().find(el =>
+        el.matches(".logo_holder[role='banner']") && el.querySelector(".logo_link"));
+      if (!logo) return;
+      logo.classList.add("of-duplicate-checkout-header");
+      const contacts = logo.nextElementSibling;
+      if (contacts?.matches(".header_inner") && !contacts.contains(order)) {
+        contacts.classList.add("of-duplicate-checkout-header");
+      }
+    };
+    dedupeCheckout();
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", dedupeCheckout, {once:true});
+    window.addEventListener("load", dedupeCheckout, {once:true});
+  }
+
+
   // OnlyFlora: resolve a fallback per product, never by the currently open page.
   // Run before the legacy duplicate-loader guard, as mobile cards may already exist.
   function installProductCategoryImages() {

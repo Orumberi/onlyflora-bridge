@@ -331,6 +331,56 @@ export class WebasystClient {
     });
   }
 
+  // Replace only the explicitly identified wrong membership. Webasyst uses
+  // the first categories[] entry as the main category (shop.product.update).
+  async moveProductCategory(productId, fromCategoryId, toCategoryId, { dryRun = true } = {}) {
+    const from = String(fromCategoryId);
+    const to = String(toCategoryId);
+    if (from === to) throw new Error("Source and destination categories must differ");
+    const [product, target] = await Promise.all([
+      this.getProduct(productId), this.getCategory(toCategoryId),
+    ]);
+    if (String(product?.id) !== String(productId) || !Array.isArray(product.categories)) {
+      throw new Error("Product or category memberships could not be verified");
+    }
+    if (String(target?.id) !== to || String(target.type) !== "0") {
+      throw new Error("Destination must be a verified static category");
+    }
+    const ids = product.categories.map(category => String(category.id));
+    const main = String(product.category_id);
+    if (!ids.every(id => /^[1-9][0-9]*$/.test(id)) || !ids.includes(main)) {
+      throw new Error("Current primary category is missing or invalid");
+    }
+    if (!ids.includes(from)) throw new Error("Source category is no longer assigned; refresh the product");
+    const before = [main, ...ids.filter(id => id !== main)];
+    const after = [...new Set(before.map(id => id === from ? to : id))];
+    const plan = {
+      product_id: Number(productId), name: product.name, before, after,
+      destination: target.name, dry_run: dryRun,
+    };
+    if (dryRun) return plan;
+
+    // No SKU, stock, price, text, URL, type or image fields are sent.
+    await this.updateProduct(productId, { categories: after.map(Number) });
+    const updated = await this.getProduct(productId);
+    const actual = (updated.categories || []).map(category => String(category.id));
+    if (String(updated.category_id) !== after[0] || actual.length !== after.length ||
+        !after.every(id => actual.includes(id))) {
+      throw new Error("Move verification failed; inspect this product before retrying");
+    }
+    const skuSnapshot = p => JSON.stringify(Object.values(p.skus || {})
+      .map(s => [String(s.id), String(s.sku), String(s.price), String(s.purchase_price),
+        String(s.count), String(s.available), String(s.status),
+        Object.entries(s.stocks || {}).sort(([a],[b]) => a.localeCompare(b))])
+      .sort((a,b) => a[0].localeCompare(b[0])));
+    if (skuSnapshot(updated) !== skuSnapshot(product) ||
+        String(updated.price) !== String(product.price) ||
+        String(updated.count) !== String(product.count)) {
+      throw new Error("SKU/price/stock verification failed after move; stop and inspect");
+    }
+    return { ...plan, verified: true, actual, primary_category_id: Number(updated.category_id) };
+  }
+
   addProductToCategory(productId, categoryId) {
     return this.call("shop.product.addToCategory", {
       httpMethod: "POST",

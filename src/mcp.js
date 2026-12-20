@@ -576,6 +576,75 @@ export function createOnlyFloraMcpServer() {
 
   register(
     server,
+    "move_product_category",
+    {
+      title: "Move product between Webasyst categories (verified)",
+      description: "Replace one explicitly inspected incorrect category with a verified static destination, preserving the primary category order, other memberships, prices and SKUs. Dry-run by default; inspect preview before applying.",
+      inputSchema: {
+        product_id: positiveId,
+        from_category_id: positiveId,
+        to_category_id: positiveId,
+        dry_run: z.boolean().default(true),
+      },
+      outputSchema: resultSchema,
+      securitySchemes: writeSecurity,
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    async ({ product_id, from_category_id, to_category_id, dry_run }, extra) => {
+      const result = await clientFromExtra(extra, "catalog.write").moveProductCategory(
+        product_id, from_category_id, to_category_id, { dryRun: dry_run }
+      );
+      return success(result, dry_run ? "Previewed category move; no changes made." : "Moved product; category memberships and SKUs verified.");
+    }
+  );
+
+  register(
+    server,
+    "move_products_categories",
+    {
+      title: "Move a small reviewed batch of products",
+      description: "Preview or apply up to 10 explicit category moves. Dry-run by default, rejects duplicate product IDs, stops on first error and returns exact partial progress. Never infer taxonomy from product names.",
+      inputSchema: {
+        moves: z.array(z.object({
+          product_id: positiveId,
+          from_category_id: positiveId,
+          to_category_id: positiveId,
+        })).min(1).max(10),
+        dry_run: z.boolean().default(true),
+      },
+      outputSchema: resultSchema,
+      securitySchemes: writeSecurity,
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    async ({ moves, dry_run }, extra) => {
+      if (new Set(moves.map(move => move.product_id)).size !== moves.length) {
+        throw new Error("Duplicate product IDs in batch");
+      }
+      const client = clientFromExtra(extra, "catalog.write");
+      const completed = [];
+      // Validate every move before the first write.
+      for (const move of moves) {
+        completed.push(await client.moveProductCategory(move.product_id,
+          move.from_category_id, move.to_category_id, { dryRun: true }));
+      }
+      if (dry_run) return success({ dry_run: true, completed }, "Previewed all moves; no changes made.");
+      const applied = [];
+      for (const move of moves) {
+        try {
+          applied.push(await client.moveProductCategory(move.product_id,
+            move.from_category_id, move.to_category_id, { dryRun: false }));
+        } catch (error) {
+          return success({ dry_run: false, verified: false, applied,
+            stopped_at: move.product_id, error: error.message,
+            requires_review: true }, "Stopped on first error; inspect stopped product before retrying.");
+        }
+      }
+      return success({ dry_run: false, verified: true, applied }, "Moved and verified all products in batch.");
+    }
+  );
+
+  register(
+    server,
     "add_product_sku",
     {
       title: "Add Webasyst product SKU",

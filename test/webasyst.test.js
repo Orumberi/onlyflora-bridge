@@ -263,3 +263,50 @@ test("WebasystClient sends bulk SKU updates as Webasyst jsku JSON", async () => 
     { id: 55131, available: 1 },
   ]);
 });
+
+test("moveProductCategory previews and replaces only the wrong primary category", async () => {
+  const calls = [];
+  let memberships = [74, 41];
+  const sku = { id: 63641, sku: "test", price: 27, purchase_price: 18, count: null, available: 1, status: 1, stocks: [] };
+  const client = new WebasystClient({
+    accessToken: "test-token", accountUrl: "https://example.webasyst.cloud",
+    fetchImpl: async (url, options) => {
+      const method = url.pathname.split("/").pop();
+      calls.push({ method, body: options.body });
+      if (method === "shop.category.getInfo") return new Response(JSON.stringify({id: 95, type: 0, name:"Другие многолетники"}));
+      if (method === "shop.product.update") {
+        const form = new URLSearchParams(options.body);
+        assert.deepEqual([...form.keys()], ["categories[0]", "categories[1]"]);
+        memberships = [...form.values()].map(Number);
+        return new Response("{}");
+      }
+      return new Response(JSON.stringify({id:27114, name:"Рябчик ассирийский", category_id: memberships[0], categories: memberships.map(id => ({id})), price:27, count:null, skus:[sku]}));
+    },
+  });
+  const preview = await client.moveProductCategory(27114, 74, 95);
+  assert.deepEqual(preview.after, ["95", "41"]);
+  assert.equal(calls.filter(c => c.method === "shop.product.update").length, 0);
+  const result = await client.moveProductCategory(27114,74,95,{dryRun:false});
+  assert.equal(result.verified,true);
+  assert.deepEqual(memberships,[95,41]);
+  await assert.rejects(() => client.moveProductCategory(27114,74,95,{dryRun:false}), /Source category is no longer assigned/);
+  assert.equal(calls.filter(c => c.method === "shop.product.update").length, 1);
+});
+
+test("moveProductCategory preserves a different primary category and rejects dynamic destination", async () => {
+  let targetType = 1;
+  let writes = 0;
+  const client = new WebasystClient({
+    accessToken:"test-token", accountUrl:"https://example.webasyst.cloud",
+    fetchImpl: async (url) => {
+      const method = url.pathname.split("/").pop();
+      if (method === "shop.category.getInfo") return new Response(JSON.stringify({id:95,type:targetType}));
+      if (method === "shop.product.update") writes++;
+      return new Response(JSON.stringify({id:1,category_id:41,categories:[{id:74},{id:41},{id:95}]}));
+    }
+  });
+  await assert.rejects(() => client.moveProductCategory(1,74,95,{dryRun:false}), /static category/);
+  targetType=0;
+  assert.deepEqual((await client.moveProductCategory(1,74,95)).after, ["41","95"]);
+  assert.equal(writes,0);
+});

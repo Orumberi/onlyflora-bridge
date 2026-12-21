@@ -1,4 +1,5 @@
 import express from "express";
+import { fileURLToPath } from "node:url";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -23,6 +24,21 @@ app.use(
     crossOriginResourcePolicy: { policy: "same-site" },
   })
 );
+// Only explicitly committed, public category illustrations are served here.
+// The private bridge and OAuth routes keep their normal security headers.
+app.use("/category-images", express.static(
+  fileURLToPath(new URL("../public/category-images/", import.meta.url)),
+  {
+    dotfiles: "deny",
+    index: false,
+    redirect: false,
+    maxAge: "1y",
+    immutable: true,
+    setHeaders(res) {
+      res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    },
+  }
+));
 // Keep Egor's authentication/body limits/error handling ahead of the MCP parser.
 app.use("/egor", createEgorRouter());
 app.use("/mobile/api", createMobileApiRouter());

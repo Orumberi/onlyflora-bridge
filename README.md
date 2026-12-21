@@ -67,3 +67,7 @@ npm start
 - [Webasyst Shop-Script API](https://developers.webasyst.com/api/explorer/shop/)
 - [OpenAI: создание MCP-сервера](https://developers.openai.com/plugins/build/mcp-server)
 - [OpenAI: OAuth для MCP](https://developers.openai.com/plugins/build/auth)
+
+## Иллюстрации категорий (без служебных товаров)
+
+Если Webasyst не разрешает нативную загрузку через OAuth, храните утверждённые публичные изображения в `public/category-images/` под именем `<category-id>-<sha256-prefix>.webp`. После деплоя проверьте HTTPS URL `/category-images/<имя>` (HTTP 200 и тип `image/webp`), затем через `update_category` добавьте или замените один начальный `<figure><img src="..." alt="..."></figure>` в описании нужной категории, оставив остальной текст и поля без изменений. Это изображение описания, не нативная миниатюра Shop-Script. Старые файлы не удаляйте, пока на них есть ссылки. Не помещайте в эту папку приватные файлы или секреты.

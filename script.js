@@ -36,7 +36,7 @@ async function publicJSON(path,options={}){
  }finally{clearTimeout(timer)}
 }
 function emptyCard(el,text){const div=document.createElement('div');div.className='empty-card';div.textContent=text;el.replaceChildren(div)}
-let contactEmail='hello@deksad.ru';
+let contactEmail='pole@deksad.ru';
 async function loadContent(){
  try{
   const {data}=await publicJSON('/api/content');

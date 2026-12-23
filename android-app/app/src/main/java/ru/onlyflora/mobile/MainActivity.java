@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
         @Override protected int sizeOf(String k,Bitmap b){return b.getByteCount();}
     };
     private LinearLayout root, body, nav; private ScrollView scroll; private int epoch=0;
-    private String screen="home", lastQuery=""; private JSONArray catalog, cart=new JSONArray(), plan;
+    private String screen="home", lastQuery=""; private JSONArray catalog, cart=new JSONArray(); private JSONObject plan;
     private Uri selectedImage; private TextView attachmentLabel; private String lastText="";
     private boolean ordering=false;
     private final String[][] categories={

@@ -110,14 +110,14 @@ test("order endpoint names the cart item with an invalid SKU", async () => {
     body: JSON.stringify({
       requestId: "request_invalid_123456789", name: "Иван", phone: "+7 999 123-45-67",
       settlement: "Химки", address: "ул. Центральная, д. 10",
-      items: [{ skuId: "SLB-2026-1", quantity: 1, name: "Бересклет европейский" }],
+      items: [{ skuId: "12garbage", quantity: 1, name: "Бересклет европейский" }],
     }),
   });
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /Бересклет европейский.*актуальным SKU/);
 });
 
-test("order endpoint creates a Webasyst order and is idempotent", async () => {
+test("order endpoint resolves exact supplier article to live SKU and is idempotent", async () => {
   const payload = {
     requestId: "request_1234567890abcdef",
     name: "Иван",
@@ -127,7 +127,7 @@ test("order endpoint creates a Webasyst order and is idempotent", async () => {
     email: "ivan@example.ru",
     comment: "Позвонить заранее",
     website: "",
-    items: [{ productId: "34", skuId: "12", quantity: 2 }],
+    items: [{ productId: "34", skuId: "A-12", productUrl: "https://onlyflora.ru/klen/", quantity: 2 }],
   };
   const request = () => fetch(`${baseUrl}/mobile/api/orders`, {
     method: "POST",

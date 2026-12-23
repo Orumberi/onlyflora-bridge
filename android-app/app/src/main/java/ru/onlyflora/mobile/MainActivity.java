@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
         @Override protected int sizeOf(String k,Bitmap b){return b.getByteCount();}
     };
     private LinearLayout root, body, nav; private TextView cartLabel; private Typeface regularFont, boldFont; private ScrollView scroll; private int epoch=0;
-    private String screen="home", lastQuery=""; private JSONArray catalog, cart=new JSONArray(), plan;
+    private String screen="home", lastQuery=""; private JSONArray catalog, cart=new JSONArray(); private JSONObject plan;
     private Uri selectedImage; private TextView attachmentLabel; private String lastText="";
     private boolean ordering=false;
     private final String[][] categories={
@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
     private void note(LinearLayout into,String label){add(into,text(label,14,MUTED,false));}
     private EditText field(LinearLayout into,String hint,int kind){EditText e=new EditText(this);e.setHint(hint);e.setTextColor(INK);e.setInputType(kind);e.setTextSize(14);e.setTypeface(regularFont!=null?regularFont:Typeface.DEFAULT);e.setBackground(outline(WHITE,14));e.setPadding(dp(13),dp(10),dp(13),dp(10));e.setMinHeight(dp(46));add(into,e);return e;}
     private void frame(String page,String title){
-        epoch++;screen=page;root=vertical();root.setBackgroundColor(BG);root.setFocusableInTouchMode(true);
+        epoch++;screen=page;root=vertical();root.setBackgroundColor(0xff08753b);root.setFocusableInTouchMode(true);
         // Keep content within real system bar and keyboard insets on Android 15/16.
         root.setOnApplyWindowInsetsListener((v,insets)->{
             if(Build.VERSION.SDK_INT>=30){android.graphics.Insets a=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());android.graphics.Insets k=insets.getInsets(WindowInsets.Type.ime());v.setPadding(a.left,a.top,a.right,Math.max(a.bottom,k.bottom));}
@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
         ImageView mark=new ImageView(this);mark.setImageResource(getApplicationInfo().icon);mark.setScaleType(ImageView.ScaleType.FIT_CENTER);header.addView(mark,new LinearLayout.LayoutParams(dp(46),dp(46)));mark.setOnClickListener(v->home());
         LinearLayout brand=vertical();brand.setPadding(dp(9),0,0,0);TextView word=text("OnlyFlora",21,INK,true);android.text.SpannableString logo=new android.text.SpannableString("OnlyFlora");logo.setSpan(new android.text.style.ForegroundColorSpan(0xff69d400),4,9,0);word.setText(logo);brand.addView(word);brand.addView(text("Бедный не имеет тени",9,MUTED,true));header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));brand.setOnClickListener(v->home());
         Icon download=new Icon("download",INK);download.setBackground(outline(WHITE,14));header.addView(download,new LinearLayout.LayoutParams(dp(42),dp(42)));download.setContentDescription("Версия приложения");download.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("OnlyFlora").setMessage("Версия "+BuildConfig.VERSION_NAME+" — тестовая сборка").setPositiveButton("ОК",null).show());root.addView(header);
-        scroll=new ScrollView(this);scroll.setFillViewport(true);body=vertical();pad(body,14);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        scroll=new ScrollView(this);scroll.setBackgroundColor(BG);scroll.setFillViewport(true);body=vertical();pad(body,14);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         if(!page.equals("home")){LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);Icon back=new Icon("back",GREEN);bar.addView(back,new LinearLayout.LayoutParams(dp(40),dp(40)));back.setOnClickListener(v->onBackPressed());TextView titleView=text(title,18,INK,true);bar.addView(titleView,new LinearLayout.LayoutParams(0,-2,1));add(body,bar);}
         nav=new LinearLayout(this);nav.setGravity(Gravity.CENTER);nav.setBackgroundColor(WHITE);nav.setPadding(dp(2),dp(4),dp(2),dp(7));
         navItem("Главная","home",this::home);navItem("Поиск","search",()->search(lastQuery));navItem("Подбор","egor",this::egor);

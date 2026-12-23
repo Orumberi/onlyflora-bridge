@@ -66,33 +66,40 @@ jobs:
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/onlyflora-release.jks"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/onlyflora-release.jks" >> "$GITHUB_ENV"
 
+      - name: Reuse OnlyFlora brand fonts
+        run: |
+          mkdir -p android-app/app/src/main/assets
+          for font in montserrat-regular.ttf montserrat-bold.ttf; do
+            curl --fail --location --retry 2 --max-time 25 "https://app.onlyflora.ru/assets/$font" -o "android-app/app/src/main/assets/$font" || rm -f "android-app/app/src/main/assets/$font"
+          done
+
       - name: Build signed APK and AAB
         run: |
           gradle -p android-app \
             :app:assembleRelease :app:bundleRelease \
-            -PONLYFLORA_APP_URL="https://app.onlyflora.ru/?source=android&v=20000" \
+            -PONLYFLORA_APP_URL="https://app.onlyflora.ru/?source=android&v=20100" \
             --no-daemon --stacktrace
 
       - name: Collect release files
         run: |
           mkdir -p release
           cp android-app/app/build/outputs/apk/release/app-release.apk \
-            release/OnlyFlora-2.0.0-preview.apk
+            release/OnlyFlora-2.0.1-preview.apk
           cp android-app/app/build/outputs/bundle/release/app-release.aab \
-            release/OnlyFlora-2.0.0-preview.aab
+            release/OnlyFlora-2.0.1-preview.aab
           sha256sum release/* > release/SHA256SUMS.txt
 
       - name: Verify production APK signing certificate
         run: |
           fingerprint="$("$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" \
-            verify --print-certs release/OnlyFlora-2.0.0-preview.apk \
+            verify --print-certs release/OnlyFlora-2.0.1-preview.apk \
             | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
           echo "Production signing certificate SHA-256: $fingerprint"
           test "$fingerprint" = "ff10f2c63fa74f958cafcdd9cfcbcc79c3de14a816b93abdba88d1e3df58159b"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: OnlyFlora-2.0.0-preview-store-release
+          name: OnlyFlora-2.0.1-preview-store-release
           path: release/
           if-no-files-found: error
           retention-days: 30

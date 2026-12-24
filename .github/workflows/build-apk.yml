@@ -73,33 +73,48 @@ jobs:
             curl --fail --location --retry 2 --max-time 25 "https://app.onlyflora.ru/assets/$font" -o "android-app/app/src/main/assets/$font" || rm -f "android-app/app/src/main/assets/$font"
           done
 
+      - name: Verify search rules against OnlyFlora catalog
+        run: |
+          mkdir -p "$RUNNER_TEMP/catalog-test"
+          curl --fail --location --retry 2 --max-time 45 'https://app.onlyflora.ru/catalog-index.json?v=7' -o "$RUNNER_TEMP/catalog-test/index.json"
+          python3 -c 'import json,sys; print("\n".join(r["name"].replace("\n"," ") for r in json.load(open(sys.argv[1]))))' "$RUNNER_TEMP/catalog-test/index.json" > "$RUNNER_TEMP/catalog-test/names.txt"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/catalog-test" android-app/app/src/main/java/ru/onlyflora/mobile/CatalogRules.java android-app/tests/CatalogRulesTest.java
+          java -cp "$RUNNER_TEMP/catalog-test" ru.onlyflora.mobile.CatalogRulesTest "$RUNNER_TEMP/catalog-test/names.txt"
+
+      - name: Verify live Astilbe data
+        run: |
+          curl --fail --location --retry 2 --max-time 45 'https://orumberi-onlyflora-bridge-4b6b.twc1.net/mobile/api/catalog?query=%D0%90%D1%81%D1%82%D0%B8%D0%BB%D1%8C%D0%B1%D0%B0%20%D0%90%D1%80%D0%B5%D0%BD%D0%B4%D1%81%D0%B0%20%D0%92%D0%B8%D0%B6%D0%BD%20%D0%B8%D0%BD%20%D0%9F%D0%B8%D0%BD%D0%BA' -o "$RUNNER_TEMP/catalog-test/astilbe.html"
+          grep -q 'href="/astilba-arendsa-vizhn-in-pink/"' "$RUNNER_TEMP/catalog-test/astilbe.html"
+          curl --fail --location --retry 2 --max-time 45 'https://orumberi-onlyflora-bridge-4b6b.twc1.net/mobile/api/offers' -H 'Content-Type: application/json' -d '{"name":"Астильба Арендса Вижн ин Пинк","productUrl":"https://onlyflora.ru/astilba-arendsa-vizhn-in-pink/"}' -o "$RUNNER_TEMP/catalog-test/astilbe.json"
+          python3 -c 'import json,sys; rows=json.load(open(sys.argv[1]))["offers"]; assert any(str(x["skuId"]).isdigit() and str(x["productId"]).isdigit() and x["priceKopecks"]>0 and x["nursery"]=="Грин шоп" for x in rows); print("Live Astilbe SKU verified")' "$RUNNER_TEMP/catalog-test/astilbe.json"
+
       - name: Build signed APK and AAB
         run: |
           gradle -p android-app \
             :app:assembleRelease :app:bundleRelease \
-            -PONLYFLORA_APP_URL="https://app.onlyflora.ru/?source=android&v=20200" \
+            -PONLYFLORA_APP_URL="https://app.onlyflora.ru/?source=android&v=20300" \
             --no-daemon --stacktrace
 
       - name: Collect release files
         run: |
           mkdir -p release
           cp android-app/app/build/outputs/apk/release/app-release.apk \
-            release/OnlyFlora-2.0.2-preview.apk
+            release/OnlyFlora-2.0.3-preview.apk
           cp android-app/app/build/outputs/bundle/release/app-release.aab \
-            release/OnlyFlora-2.0.2-preview.aab
+            release/OnlyFlora-2.0.3-preview.aab
           sha256sum release/* > release/SHA256SUMS.txt
 
       - name: Verify production APK signing certificate
         run: |
           fingerprint="$("$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" \
-            verify --print-certs release/OnlyFlora-2.0.2-preview.apk \
+            verify --print-certs release/OnlyFlora-2.0.3-preview.apk \
             | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
           echo "Production signing certificate SHA-256: $fingerprint"
           test "$fingerprint" = "ff10f2c63fa74f958cafcdd9cfcbcc79c3de14a816b93abdba88d1e3df58159b"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: OnlyFlora-2.0.2-preview-store-release
+          name: OnlyFlora-2.0.3-preview-store-release
           path: release/
           if-no-files-found: error
           retention-days: 30

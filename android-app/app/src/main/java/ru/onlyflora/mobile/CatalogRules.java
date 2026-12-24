@@ -92,4 +92,9 @@ public final class CatalogRules {
     }
     public static boolean realId(String id){return id!=null&&id.matches("[1-9][0-9]*");}
     public static boolean sameName(String a,String b){return key(a).equals(key(b));}
+    public static boolean matchesOffer(String[] filters,String[] values,int limit){
+        for(int i=0;i<limit;i++)if(!filters[i].isEmpty()&&!filters[i].equals(values[i]))return false;
+        return true;
+    }
+    public static int remainingStock(int stock,int inCart){return Math.max(0,Math.min(999,stock)-inCart);}
 }

@@ -27,6 +27,12 @@ public class CatalogRulesTest {
         require(!CatalogRules.productPhoto("https://onlyflora.ru/wa-data/public/shop/themes/onlytest/img/dummy48.png"),"dummy");
         require(CatalogRules.productPhoto("https://onlyflora.ru/wa-data/public/shop/products/38/23138/images/178/178.200x0.png"),"real photo");
         require(CatalogRules.realId("63798")&&!CatalogRules.realId("full-1")&&!CatalogRules.realId("OF-GSH-4ADC8D572F11DB"),"real IDs");
+        String[] offer={"Жабки","WRB","150–175 см"};
+        require(CatalogRules.matchesOffer(new String[]{"Жабки","WRB",""},offer,3),"matched offer");
+        require(!CatalogRules.matchesOffer(new String[]{"Жабки","C3",""},offer,3),"container mismatch");
+        require(CatalogRules.matchesOffer(new String[]{"Жабки","C3",""},offer,1),"cascade choices");
+        require(!CatalogRules.matchesOffer(new String[]{"Корни","",""},offer,3),"nursery mismatch");
+        require(CatalogRules.remainingStock(3,2)==1&&CatalogRules.remainingStock(3,3)==0&&CatalogRules.remainingStock(1200,1)==998,"quantity limits");
         List<String> names=Files.readAllLines(Paths.get(args[0]));require(names.size()>1000,"live index size");
         int old=0,good=0;
         for(String name:names){if(CatalogRules.key(name).contains("ель"))old++;if(CatalogRules.matches("ель",name)){good++;require(CatalogRules.categoryImage(name).endsWith("/eli.png"),"wrong spruce image: "+name);}}

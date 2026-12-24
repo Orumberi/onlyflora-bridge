@@ -107,7 +107,7 @@ public class MainActivity extends Activity {
     private String http(String url,JSONObject payload,boolean order)throws Exception{
         URL address=new URL(url);if(!"https".equals(address.getProtocol()))throw new IOException("Небезопасный адрес");
         HttpURLConnection c=(HttpURLConnection)address.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(35000);
-        c.setRequestProperty("Accept","application/json, text/html");c.setRequestProperty("User-Agent","OnlyFloraAndroid/2.0.3");
+        c.setRequestProperty("Accept","application/json, text/html");c.setRequestProperty("User-Agent","OnlyFloraAndroid/2.0.4");
         if(order)c.setRequestProperty("Origin",APP);
         try{if(payload!=null){c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json; charset=utf-8");try(OutputStream out=c.getOutputStream()){out.write(payload.toString().getBytes(StandardCharsets.UTF_8));}}
             int code=c.getResponseCode();InputStream in=code>=200&&code<300?c.getInputStream():c.getErrorStream();String response=in==null?"":new String(read(in,30*1024*1024),StandardCharsets.UTF_8);
@@ -196,16 +196,79 @@ public class MainActivity extends Activity {
     }
     private void productRow(LinearLayout list,Plant p){LinearLayout c=card(list);LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.addView(imageView(p.image,fallback(p),true),new LinearLayout.LayoutParams(dp(84),dp(84)));LinearLayout copy=vertical();copy.setPadding(dp(10),0,0,0);add(copy,text(p.name,14,INK,true));if(!p.price.isEmpty())add(copy,text(p.price,14,DARK,true));add(copy,pill("Выбрать",WHITE,GREEN,()->product(p)));row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));c.addView(row);c.setOnClickListener(v->product(p));}
     private String nurseryKey(String s){String n=CatalogRules.key(s);if(n.equals("империал г"))return "империал гарден";return n;}
-    private void product(Plant p){frame("product",p.name);LinearLayout photo=card(body);photo.addView(imageView(p.image,fallback(p),false),new LinearLayout.LayoutParams(-1,dp(180)));note(photo,p.image.isEmpty()?(fallback(p).equals(CatalogRules.PLACEHOLDER)?"Фото растения отсутствует":"Иллюстрация категории"):"Фото растения");final LinearLayout list=vertical();add(body,list);note(list,"Проверяем предложения и остатки…");async(()->{
+    private void product(Plant p){frame("product",p.name);LinearLayout photo=card(body);photo.addView(imageView(p.image,fallback(p),false),new LinearLayout.LayoutParams(-1,dp(156)));TextView caption=text(p.image.isEmpty()?(fallback(p).equals(CatalogRules.PLACEHOLDER)?"Фото растения отсутствует":"Иллюстрация категории"):"Фото растения",10,MUTED,false);caption.setGravity(Gravity.CENTER);caption.setPadding(0,dp(4),0,0);photo.addView(caption);final LinearLayout list=vertical();add(body,list);note(list,"Проверяем предложения и остатки…");async(()->{
         JSONArray out=new JSONArray();Set<String> seen=new HashSet<>();int failed=0;List<JSONObject> members=p.members;if(!p.nursery.isEmpty()){members=new ArrayList<>();for(Plant candidate:find(p.name,false))if(CatalogRules.sameName(candidate.name,canonical(json("name",p.name))))members.addAll(candidate.members);}for(JSONObject m:members){String url=safeShop(m.optString("url"));if(url.isEmpty())continue;try{JSONArray offers=post("/mobile/api/offers",json("name",m.optString("name",p.name),"productUrl",url)).optJSONArray("offers");if(offers==null)continue;for(int j=0;j<offers.length();j++){JSONObject o=offers.optJSONObject(j);if(o!=null&&(p.nursery.isEmpty()||nurseryKey(o.optString("nursery")).equals(nurseryKey(p.nursery)))&&CatalogRules.realId(o.optString("skuId"))&&CatalogRules.realId(o.optString("productId"))&&seen.add(o.optString("skuId"))&&price(o)>0&&(!o.has("count")||o.isNull("count")||o.optInt("count")>0)){o.put("image",p.image);out.put(o);}}}catch(Exception e){failed++;}}
         if(out.length()==0&&failed>0&&p.priceList.length()==0)throw new IOException("Не удалось проверить наличие. Повторите попытку.");return json("offers",out,"failed",failed);
     },result->{list.removeAllViews();if(result.optInt("failed")>0)note(list,"Часть предложений не загрузилась");JSONArray offers=result.optJSONArray("offers");if(offers==null||offers.length()==0){if(p.priceList.length()>0){note(list,"Прайс питомника · данные требуют подтверждения");for(int j=0;j<p.priceList.length();j++){JSONObject o=p.priceList.optJSONObject(j);if(o==null)continue;LinearLayout c=card(list);add(c,text(o.optString("nursery"),14,INK,true));note(c,(o.optString("height").isEmpty()?"Размер не указан":o.optString("height"))+" · "+o.optString("container"));note(c,o.isNull("count")?"Остаток уточняется":"По прайсу: "+o.optInt("count")+" шт.");add(c,text(format(price(o)),16,DARK,true));}note(list,"Покупка доступна после подтверждения актуального SKU.");}else note(list,"Доступных предложений нет");return;}showOfferFilters(list,offers);},list);}
-    private void showOfferFilters(LinearLayout target,JSONArray offers){String[] fields={"nursery","container","height"};String[] labels={"Питомник","Форма поставки","Размер"};Spinner[] filters=new Spinner[3];LinearLayout output=vertical();
-        for(int i=0;i<3;i++){LinearLayout filter=card(target);note(filter,labels[i]);LinkedHashSet<String> values=new LinkedHashSet<>();values.add("Все");for(int j=0;j<offers.length();j++){JSONObject o=offers.optJSONObject(j);if(o!=null&&!o.optString(fields[i]).isEmpty())values.add(o.optString(fields[i]));}Spinner sp=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new ArrayList<>(values));sp.setAdapter(adapter);filters[i]=sp;sp.setBackground(outline(WHITE,11));add(filter,sp);}
-        add(target,output);Runnable render=()->{output.removeAllViews();int count=0;for(int j=0;j<offers.length();j++){JSONObject o=offers.optJSONObject(j);if(o==null)continue;boolean match=true;for(int k=0;k<3;k++){String selected=String.valueOf(filters[k].getSelectedItem());if(!selected.equals("Все")&&!selected.equals(o.optString(fields[k])))match=false;}if(match){count++;offerCard(output,o);}}if(count==0)note(output,"Нет предложений с этими параметрами");};
-        for(Spinner sp:filters)sp.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> a,View v,int pos,long id){render.run();}public void onNothingSelected(AdapterView<?> a){}});render.run();}
-    private void offerCard(LinearLayout target,JSONObject o){LinearLayout v=card(target);add(v,text(o.optString("nursery","Питомник"),18,INK,true));note(v,o.optString("name")+" · "+o.optString("height")+" · "+o.optString("container"));note(v,o.isNull("count")?"Остаток уточняется":"В наличии: "+o.optInt("count")+" шт.");add(v,text(format(price(o)),22,GREEN,true));add(v,btn("В корзину",()->quantity(o)));}
-    private void quantity(JSONObject o){EditText input=new EditText(this);input.setInputType(InputType.TYPE_CLASS_NUMBER);input.setText("1");new AlertDialog.Builder(this).setTitle("Количество, шт.").setView(input).setNegativeButton("Отмена",null).setPositiveButton("Добавить",(d,w)->{try{int n=Integer.parseInt(input.getText().toString());if(n<1||n>999)throw new Exception();if(addToCart(o,n))toast("Добавлено в корзину");else toast("Недостаточно остатка или неверное предложение");}catch(Exception e){toast("Введите количество от 1 до 999");}}).show();}
+    private void showOfferFilters(LinearLayout target,JSONArray offers){new OfferPicker(target,offers).render();}
+    private class OfferPicker {
+        final String[] fields={"nursery","container","height"},labels={"Питомник","Форма поставки","Размер"},any={"Все питомники","Любая","Все размеры"};
+        final String[] filters={"","",""};
+        final ArrayList<JSONObject> offers=new ArrayList<>();
+        final LinearLayout target, purchase=vertical();
+        JSONObject selected; int qty=1;
+        OfferPicker(LinearLayout target,JSONArray source){
+            this.target=target;
+            for(int i=0;i<source.length();i++){JSONObject o=source.optJSONObject(i);if(o!=null)offers.add(o);}
+            offers.sort(Comparator.comparingLong(o->price(o)));
+            purchase.setBackgroundColor(WHITE);purchase.setPadding(dp(14),dp(8),dp(14),dp(8));purchase.setElevation(dp(4));
+            root.addView(purchase,root.indexOfChild(nav),new LinearLayout.LayoutParams(-1,-2));
+        }
+        boolean matches(JSONObject o,int limit){return CatalogRules.matchesOffer(filters,new String[]{o.optString(fields[0]),o.optString(fields[1]),o.optString(fields[2])},limit);}
+        ArrayList<String> choices(int i){LinkedHashSet<String> values=new LinkedHashSet<>();for(JSONObject o:offers)if(matches(o,i)){String s=o.optString(fields[i]);if(!s.isEmpty())values.add(s);}return new ArrayList<>(values);}
+        void choose(int i){
+            Dialog d=new Dialog(MainActivity.this);LinearLayout pane=vertical();pad(pane,14);pane.setBackground(box(WHITE,20));
+            add(pane,text(labels[i],17,INK,true));ScrollView sc=new ScrollView(MainActivity.this);LinearLayout options=vertical();sc.addView(options);
+            ArrayList<String> values=choices(i);values.add(0,"");
+            for(String value:values){
+                LinearLayout r=new LinearLayout(MainActivity.this);r.setGravity(Gravity.CENTER_VERTICAL);r.setMinimumHeight(dp(48));r.setPadding(dp(8),dp(5),dp(8),dp(5));
+                boolean active=value.equals(filters[i]);if(active)r.setBackground(box(0xffe6f4ea,12));
+                if(i==0&&!value.isEmpty()){r.addView(nurseryLogo(value),new LinearLayout.LayoutParams(dp(34),dp(34)));}
+                TextView t=text(value.isEmpty()?any[i]:value,13,INK,active);t.setPadding(dp(8),0,dp(8),0);r.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+                if(active)r.addView(text("✓",18,GREEN,true));
+                r.setOnClickListener(v->{filters[i]=value;for(int j=i+1;j<3;j++)filters[j]="";selected=null;qty=1;d.dismiss();render();});options.addView(r);
+            }
+            pane.addView(sc,new LinearLayout.LayoutParams(-1,dp(Math.min(330,values.size()*52))));add(pane,pill("Закрыть",DARK,WHITE,d::dismiss));d.setContentView(pane);d.show();
+            Window w=d.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.setLayout(Math.min(dp(420),getResources().getDisplayMetrics().widthPixels-dp(32)),-2);}
+        }
+        void render(){
+            target.removeAllViews();
+            LinearLayout panel=vertical();panel.setBackground(outline(WHITE,16));panel.setPadding(dp(12),0,dp(12),0);add(target,panel);
+            for(int i=0;i<3;i++){
+                final int k=i;LinearLayout r=new LinearLayout(MainActivity.this);r.setGravity(Gravity.CENTER_VERTICAL);r.setMinimumHeight(dp(48));r.setPadding(0,dp(6),0,dp(6));
+                TextView title=text(labels[i],12,MUTED,false);r.addView(title,new LinearLayout.LayoutParams(dp(112),-2));
+                TextView value=text(filters[i].isEmpty()?any[i]:filters[i],12,INK,true);value.setGravity(Gravity.END);value.setMaxLines(2);r.addView(value,new LinearLayout.LayoutParams(0,-2,1));
+                TextView arrow=text("⌄",20,GREEN,true);arrow.setPadding(dp(7),0,0,0);r.addView(arrow);r.setOnClickListener(v->choose(k));panel.addView(r);
+                if(i<2){View line=new View(MainActivity.this);line.setBackgroundColor(LINE);panel.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));}
+            }
+            ArrayList<JSONObject> visible=new ArrayList<>();for(JSONObject o:offers)if(matches(o,3))visible.add(o);
+            if(selected==null||!visible.contains(selected)){selected=visible.isEmpty()?null:visible.get(0);qty=1;}
+            add(target,text("Предложения питомников · "+visible.size(),14,INK,true));
+            for(JSONObject o:visible){
+                boolean active=o==selected;LinearLayout r=new LinearLayout(MainActivity.this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(dp(9),dp(9),dp(9),dp(9));
+                GradientDrawable bg=box(active?0xfff0f9f2:WHITE,14);bg.setStroke(dp(active?2:1),active?GREEN:LINE);r.setBackground(bg);
+                String nursery=o.optString("nursery","Питомник");r.addView(nurseryLogo(nursery),new LinearLayout.LayoutParams(dp(38),dp(38)));
+                LinearLayout copy=vertical();copy.setPadding(dp(8),0,dp(5),0);copy.addView(text(nursery,12,INK,true));
+                ArrayList<String> parts=new ArrayList<>();for(String key:new String[]{"height","girth","container"}){String s=o.optString(key);if(!s.isEmpty())parts.add(s);}
+                if(!parts.isEmpty())copy.addView(text(String.join(" · ",parts),11,MUTED,false));copy.addView(text(o.isNull("count")?"Остаток уточняется":"В наличии: "+o.optInt("count")+" шт.",10,DARK,false));
+                r.addView(copy,new LinearLayout.LayoutParams(0,-2,1));LinearLayout cost=vertical();cost.setGravity(Gravity.END);cost.addView(text(format(price(o)),13,DARK,true));if(active)cost.addView(text("✓",14,GREEN,true));r.addView(cost);
+                r.setOnClickListener(v->{selected=o;qty=1;render();});add(target,r);
+            }
+            if(visible.isEmpty())note(target,"Нет предложений с этими параметрами");updateBar();
+        }
+        int remaining(){if(selected==null)return 0;int max=selected.isNull("count")?999:Math.min(999,selected.optInt("count",999));for(int i=0;i<cart.length();i++){JSONObject item=cart.optJSONObject(i);if(item!=null&&item.optString("skuId").equals(selected.optString("skuId")))return CatalogRules.remainingStock(max,item.optInt("quantity"));}return cart.length()>=30?0:Math.max(0,max);}
+        void updateBar(){
+            purchase.removeAllViews();purchase.setVisibility(selected==null?View.GONE:View.VISIBLE);if(selected==null)return;
+            int max=remaining();qty=Math.min(qty,Math.max(1,max));
+            LinearLayout summary=new LinearLayout(MainActivity.this);summary.setGravity(Gravity.CENTER_VERTICAL);summary.addView(text(max==0?"Лимит в корзине":qty+" шт. · "+format(price(selected))+" / шт.",12,MUTED,false),new LinearLayout.LayoutParams(0,-2,1));summary.addView(text(format(price(selected)*qty),18,DARK,true));purchase.addView(summary);
+            LinearLayout row=new LinearLayout(MainActivity.this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,dp(5),0,0);
+            TextView minus=pill("−",DARK,WHITE,()->{if(qty>1){qty--;updateBar();}});minus.setPadding(0,0,0,0);row.addView(minus,new LinearLayout.LayoutParams(dp(42),dp(44)));
+            TextView amount=text(String.valueOf(qty),14,INK,true);amount.setGravity(Gravity.CENTER);row.addView(amount,new LinearLayout.LayoutParams(dp(34),dp(44)));
+            TextView plus=pill("+",DARK,WHITE,()->{if(qty<remaining()){qty++;updateBar();}});plus.setPadding(0,0,0,0);row.addView(plus,new LinearLayout.LayoutParams(dp(42),dp(44)));
+            Button buy=btn("В корзину",()->{if(addToCart(selected,qty)){toast("Добавлено в корзину");qty=1;updateBar();}else toast("Недостаточно остатка или неверное предложение");});buy.setEnabled(max>0);buy.setAlpha(max>0?1f:.5f);
+            LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,dp(44),1);bp.leftMargin=dp(8);row.addView(buy,bp);purchase.addView(row);
+        }
+    }
     private int cartCount(){int n=0;for(int i=0;i<cart.length();i++)n+=cart.optJSONObject(i).optInt("quantity");return n;}
     private boolean addToCart(JSONObject o,int n){if(n<1||!CatalogRules.realId(o.optString("skuId"))||!CatalogRules.realId(o.optString("productId"))||price(o)<=0)return false;int max=o.isNull("count")?999:Math.min(999,o.optInt("count",999));try{for(int j=0;j<cart.length();j++){JSONObject item=cart.getJSONObject(j);if(item.optString("skuId").equals(o.optString("skuId"))){int qty=item.optInt("quantity")+n;if(qty>max)return false;item.put("quantity",qty);saveCart();return true;}}if(n>max||cart.length()>=30)return false;JSONObject item=new JSONObject(o.toString());item.put("quantity",n);cart.put(item);saveCart();return true;}catch(Exception e){return false;}}
     private void saveCart(){getPreferences(0).edit().putString("native_cart",cart.toString()).apply();if(cartLabel!=null)cartLabel.setText(cartCount()>0?"Корзина ("+cartCount()+")":"Корзина");}

@@ -97,4 +97,12 @@ public final class CatalogRules {
         return true;
     }
     public static int remainingStock(int stock,int inCart){return Math.max(0,Math.min(999,stock)-inCart);}
+    // Same calendar mapping as the live OnlyFlora theme (December–February).
+    public static String marketplaceSeason(int month){
+        if(month<1||month>12)throw new IllegalArgumentException("Invalid month");
+        return month==12||month<=2?"winter":month<=5?"spring":month<=8?"summer":"autumn";
+    }
+    public static int imageSample(int width,int height,int maxEdge){
+        int n=1;while(width/n>maxEdge||height/n>maxEdge)n*=2;return n;
+    }
 }

@@ -88,33 +88,40 @@ jobs:
           curl --fail --location --retry 2 --max-time 45 'https://orumberi-onlyflora-bridge-4b6b.twc1.net/mobile/api/offers' -H 'Content-Type: application/json' -d '{"name":"Астильба Арендса Вижн ин Пинк","productUrl":"https://onlyflora.ru/astilba-arendsa-vizhn-in-pink/"}' -o "$RUNNER_TEMP/catalog-test/astilbe.json"
           python3 -c 'import json,sys; rows=json.load(open(sys.argv[1]))["offers"]; assert any(str(x["skuId"]).isdigit() and str(x["productId"]).isdigit() and x["priceKopecks"]>0 and x["nursery"]=="Грин шоп" for x in rows); print("Live Astilbe SKU verified")' "$RUNNER_TEMP/catalog-test/astilbe.json"
 
+      - name: Verify the live seasonal hero originals
+        run: |
+          for season in winter spring summer autumn; do
+            curl --fail --location --retry 2 --max-time 25 "https://orumberi-onlyflora-bridge-4b6b.twc1.net/egor/assets/marketplace-hero-$season.jpg" -o "$RUNNER_TEMP/catalog-test/$season.jpg"
+            file "$RUNNER_TEMP/catalog-test/$season.jpg" | grep -q 'JPEG image data'
+          done
+
       - name: Build signed APK and AAB
         run: |
           gradle -p android-app \
             :app:assembleRelease :app:bundleRelease \
-            -PONLYFLORA_APP_URL="https://app.onlyflora.ru/?source=android&v=20400" \
+            -PONLYFLORA_APP_URL="https://app.onlyflora.ru/?source=android&v=20500" \
             --no-daemon --stacktrace
 
       - name: Collect release files
         run: |
           mkdir -p release
           cp android-app/app/build/outputs/apk/release/app-release.apk \
-            release/OnlyFlora-2.0.4-preview.apk
+            release/OnlyFlora-2.0.5-preview.apk
           cp android-app/app/build/outputs/bundle/release/app-release.aab \
-            release/OnlyFlora-2.0.4-preview.aab
+            release/OnlyFlora-2.0.5-preview.aab
           sha256sum release/* > release/SHA256SUMS.txt
 
       - name: Verify production APK signing certificate
         run: |
           fingerprint="$("$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" \
-            verify --print-certs release/OnlyFlora-2.0.4-preview.apk \
+            verify --print-certs release/OnlyFlora-2.0.5-preview.apk \
             | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
           echo "Production signing certificate SHA-256: $fingerprint"
           test "$fingerprint" = "ff10f2c63fa74f958cafcdd9cfcbcc79c3de14a816b93abdba88d1e3df58159b"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: OnlyFlora-2.0.4-preview-store-release
+          name: OnlyFlora-2.0.5-preview-store-release
           path: release/
           if-no-files-found: error
           retention-days: 30

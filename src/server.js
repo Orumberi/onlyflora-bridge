@@ -39,6 +39,17 @@ app.use("/category-images", express.static(
     },
   }
 ));
+// Versioned, signed Android preview package. No directory listing or arbitrary file access.
+app.get("/downloads/OnlyFlora-2.0.10-preview.apk", (_req, res) => {
+  res.type("application/vnd.android.package-archive");
+  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+  res.download(
+    fileURLToPath(new URL("../public/downloads/OnlyFlora-2.0.10-preview.apk", import.meta.url)),
+    "OnlyFlora-2.0.10-preview.apk",
+    { maxAge: "1y", immutable: true }
+  );
+});
+
 // Keep Egor's authentication/body limits/error handling ahead of the MCP parser.
 app.use("/egor", createEgorRouter());
 app.use("/mobile/api", createMobileApiRouter());

@@ -107,7 +107,7 @@ public class MainActivity extends Activity {
     private String http(String url,JSONObject payload,boolean order)throws Exception{
         URL address=new URL(url);if(!"https".equals(address.getProtocol()))throw new IOException("Небезопасный адрес");
         HttpURLConnection c=(HttpURLConnection)address.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(35000);
-        c.setRequestProperty("Accept","application/json, text/html");c.setRequestProperty("User-Agent","OnlyFloraAndroid/2.0.8");
+        c.setRequestProperty("Accept","application/json, text/html");c.setRequestProperty("User-Agent","OnlyFloraAndroid/2.0.9");
         if(order)c.setRequestProperty("Origin",APP);
         try{if(payload!=null){c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json; charset=utf-8");try(OutputStream out=c.getOutputStream()){out.write(payload.toString().getBytes(StandardCharsets.UTF_8));}}
             int code=c.getResponseCode();InputStream in=code>=200&&code<300?c.getInputStream():c.getErrorStream();String response=in==null?"":new String(read(in,30*1024*1024),StandardCharsets.UTF_8);
@@ -209,7 +209,7 @@ public class MainActivity extends Activity {
     /** Draw a single real circular avatar. Match the brand background and fit the artwork within the safe circle. */
     private Bitmap roundNurseryLogo(Bitmap raw,String key){
         final int size=256;final float center=size/2f;
-        boolean solid=key.equals("greenstar")||key.equals("business")||key.equals("imperial");
+        boolean solid=key.equals("greenstar")||key.equals("business")||key.equals("imperial")||key.equals("kaverino");
         boolean quadrant=key.equals("mnogoleta");
         // The supplier's square scan has a few light pixels along the outside only.
         if(quadrant&&raw.getWidth()>20&&raw.getHeight()>20)raw=Bitmap.createBitmap(raw,3,5,raw.getWidth()-4,raw.getHeight()-10);

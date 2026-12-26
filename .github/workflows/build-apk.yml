@@ -104,29 +104,29 @@ jobs:
         run: |
           gradle -p android-app \
             :app:assembleRelease :app:bundleRelease \
-            -PONLYFLORA_APP_URL="https://app.onlyflora.ru/?source=android&v=20800" \
+            -PONLYFLORA_APP_URL="https://app.onlyflora.ru/?source=android&v=20900" \
             --no-daemon --stacktrace
 
       - name: Collect release files
         run: |
           mkdir -p release
           cp android-app/app/build/outputs/apk/release/app-release.apk \
-            release/OnlyFlora-2.0.8-preview.apk
+            release/OnlyFlora-2.0.9-preview.apk
           cp android-app/app/build/outputs/bundle/release/app-release.aab \
-            release/OnlyFlora-2.0.8-preview.aab
+            release/OnlyFlora-2.0.9-preview.aab
           sha256sum release/* > release/SHA256SUMS.txt
 
       - name: Verify production APK signing certificate
         run: |
           fingerprint="$("$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" \
-            verify --print-certs release/OnlyFlora-2.0.8-preview.apk \
+            verify --print-certs release/OnlyFlora-2.0.9-preview.apk \
             | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
           echo "Production signing certificate SHA-256: $fingerprint"
           test "$fingerprint" = "ff10f2c63fa74f958cafcdd9cfcbcc79c3de14a816b93abdba88d1e3df58159b"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: OnlyFlora-2.0.8-preview-store-release
+          name: OnlyFlora-2.0.9-preview-store-release
           path: release/
           if-no-files-found: error
           retention-days: 30

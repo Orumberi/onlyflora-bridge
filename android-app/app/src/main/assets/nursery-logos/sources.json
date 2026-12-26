@@ -98,5 +98,13 @@
   "imperial": {
     "name": "Империал Гарден",
     "source": "https://imperialgarden.ru/local/templates/imperialgarden/images/content/favicon/android-icon-192x192.png"
+  },
+  "paer": {
+    "name": "Паер+",
+    "source": "https://paer.ru/wp-content/uploads/2025/04/cropped-miniLogo-1-192x192.png"
+  },
+  "kaverino": {
+    "name": "Каверино",
+    "source": "https://timecom.1c-umi.ru/images/cms/thumbs/a5b0aeaa3fa7d6e58d75710c18673bd7ec6d5f6d/kaverino-vimpel_150_auto.png"
   }
 }

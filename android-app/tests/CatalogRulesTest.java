@@ -12,6 +12,9 @@ public class CatalogRulesTest {
         require(CatalogRules.nurseryInitials("Питомник «КОРНИ»").equals("К"),"no quote initials");
         require(CatalogRules.nurseryLogoKey("Империал Гарден").equals("imperial"),"Imperial Garden Russian alias");
         require(CatalogRules.nurseryLogoKey("Imperial Garden by Riviera").equals("imperial"),"Imperial Garden brand alias");
+        require(CatalogRules.nurseryLogoKey("Паер+").equals("paer"),"Paer official logo");
+        require(CatalogRules.nurseryLogoKey("Каверино").equals("kaverino"),"Kaverino official logo");
+        require(CatalogRules.nurseryLogoKey("АлиСад").isEmpty(),"no unverified logo");
         String spruce="Ель колючая 'Blue Diamond'";
         require(CatalogRules.matches("ель",spruce),"spruce");
         require(CatalogRules.matches("ели",spruce),"plural");

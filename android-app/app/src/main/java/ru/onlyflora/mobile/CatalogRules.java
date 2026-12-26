@@ -92,6 +92,8 @@ public final class CatalogRules {
             case "челси гарден": case "chelsea garden": return "chelsea";
             case "южный": case "пдк южный": return "south";
             case "ярус": return "yarus";
+            case "паер": case "паер плюс": case "paer": case "paer plus": return "paer";
+            case "каверино": case "каверино плантс": case "kaverino": case "kaverino plants": return "kaverino";
             default: return "";
         }
     }

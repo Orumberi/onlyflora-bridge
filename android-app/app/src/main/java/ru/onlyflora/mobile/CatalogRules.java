@@ -105,4 +105,7 @@ public final class CatalogRules {
     public static int imageSample(int width,int height,int maxEdge){
         int n=1;while(width/n>maxEdge||height/n>maxEdge)n*=2;return n;
     }
+    public static boolean suggestionMatches(String query,String name){
+        String q=key(query),n=key(name);return q.length()>=2&&(n.startsWith(q)||matches(q,n));
+    }
 }

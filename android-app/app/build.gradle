@@ -18,8 +18,8 @@ android {
         applicationId "ru.onlyflora.mobileapp"
         minSdk 24
         targetSdk 36
-        versionCode 20500
-        versionName "2.0.5-preview"
+        versionCode 20600
+        versionName "2.0.6-preview"
         buildConfigField "boolean", "ENABLE_ORDERS", "false"
         buildConfigField "String", "APP_URL", "\"${onlyFloraAppUrl}\""
     }

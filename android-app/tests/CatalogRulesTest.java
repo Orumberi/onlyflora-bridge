@@ -37,6 +37,9 @@ public class CatalogRulesTest {
         for(int m=1;m<=12;m++)require(CatalogRules.marketplaceSeason(m).equals(seasons[m-1]),"marketplace season month "+m);
         require(CatalogRules.imageSample(1672,941,2400)==1,"hero original resolution");
         require(CatalogRules.imageSample(1200,675,1000)==2,"thumbnail memory bound");
+        require(CatalogRules.suggestionMatches("кл","Клён Гиннала"),"two-letter suggestions");
+        require(CatalogRules.suggestionMatches("клен","Клён Гиннала"),"yo suggestions");
+        require(!CatalogRules.suggestionMatches("ель","Бегония клубневая (ампельная)"),"no substring suggestion");
         List<String> names=Files.readAllLines(Paths.get(args[0]));require(names.size()>1000,"live index size");
         int old=0,good=0;
         for(String name:names){if(CatalogRules.key(name).contains("ель"))old++;if(CatalogRules.matches("ель",name)){good++;require(CatalogRules.categoryImage(name).endsWith("/eli.png"),"wrong spruce image: "+name);}}

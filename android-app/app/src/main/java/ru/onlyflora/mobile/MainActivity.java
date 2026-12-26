@@ -208,9 +208,12 @@ public class MainActivity extends Activity {
     }
     /** Draw a single real circular avatar. Match the brand background and fit the artwork within the safe circle. */
     private Bitmap roundNurseryLogo(Bitmap raw,String key){
-        final int size=256,w=raw.getWidth(),h=raw.getHeight();final float center=size/2f;
+        final int size=256;final float center=size/2f;
         boolean solid=key.equals("greenstar")||key.equals("business")||key.equals("imperial");
         boolean quadrant=key.equals("mnogoleta");
+        // The supplier's square scan has a few light pixels along the outside only.
+        if(quadrant&&raw.getWidth()>20&&raw.getHeight()>20)raw=Bitmap.createBitmap(raw,3,5,raw.getWidth()-4,raw.getHeight()-10);
+        final int w=raw.getWidth(),h=raw.getHeight();
         int bg=solid?raw.getPixel(0,0):WHITE;
         int[] pixels=new int[w*h];raw.getPixels(pixels,0,w,0,0,w,h);
         double radius=0;
@@ -219,7 +222,7 @@ public class MainActivity extends Activity {
             if(diff>(solid?18:32))radius=Math.max(radius,Math.hypot(x+.5-w/2.0,y+.5-h/2.0));
         }
         if(quadrant||radius<1)radius=Math.hypot(w/2.0,h/2.0);
-        float scale=(float)Math.min(112.0/radius,244.0/Math.max(w,h));
+        float scale=(float)(112.0/radius);
         float left=center-w*scale/2,top=center-h*scale/2;
         Bitmap base=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
         Canvas stage=new Canvas(base);stage.drawColor(bg);

@@ -1,0 +1,98 @@
+{
+  "labyrinth": {
+    "name": "Садовый Лабиринт",
+    "source": "https://zelenyi-magazin.ru/wa-data/public/shop/pages/15/advancedparams/WhatsAppImage20230629at22..jpg"
+  },
+  "savv": {
+    "name": "Питомник Савватеевых",
+    "source": "https://www.drevo-spas.ru/attach/article/507.jpg"
+  },
+  "nivaki": {
+    "name": "Ниваки",
+    "source": "https://app.onlyflora.ru/assets/nurseries/nivaki.webp"
+  },
+  "artgreen": {
+    "name": "Артгрин",
+    "source": "https://art-green.ru/local/templates/ArtGreenNew/images/favicon/apple-touch-icon.png"
+  },
+  "greenstar": {
+    "name": "Green Star Garden",
+    "source": "https://static.tildacdn.com/tild3663-3634-4437-a364-633366636230/_180.png"
+  },
+  "business": {
+    "name": "Бизнес цветОК",
+    "source": "https://bisnescvetok.ru/static/%D0%9B%D0%9E%D0%93%D0%9E.jpg"
+  },
+  "venev": {
+    "name": "Венев",
+    "source": "https://app.onlyflora.ru/assets/nurseries/venev.webp"
+  },
+  "green-shop": {
+    "name": "Грин шоп",
+    "source": "https://app.onlyflora.ru/assets/nurseries/green-shop.webp"
+  },
+  "grasses": {
+    "name": "Дикие травы",
+    "source": "https://grasses.ru/Image/Logo.jpg"
+  },
+  "zhabki": {
+    "name": "Жабки",
+    "source": "https://app.onlyflora.ru/assets/nurseries/zhabki.webp"
+  },
+  "korni": {
+    "name": "Корни",
+    "source": "https://pitomnik-korni.ru/wp-content/uploads/2024/09/cropped-cropped-Дизайн-без-названия-180x180.png"
+  },
+  "lesopark": {
+    "name": "Лесопарк Стеклянный",
+    "source": "https://leso-park.ru/thumb/2/upqYOXlzplFFSXTE0HFc-A/250r/d/leso-park_logo.png"
+  },
+  "malahit": {
+    "name": "Малахит",
+    "source": "https://pitomnikmalahit.ru/apple-touch-icon.png"
+  },
+  "mnogoleta": {
+    "name": "МНОГОЛЕТА",
+    "source": "https://zelenyi-magazin.ru/wa-data/public/shop/pages/21/advancedparams/MnogoLeta.jpg"
+  },
+  "nikitenko": {
+    "name": "Никитенко",
+    "source": "https://zelenyi-magazin.ru/wa-data/public/shop/pages/14/advancedparams/Nikitenko200.jpg"
+  },
+  "vlada": {
+    "name": "Питомник Влада Ковальчука",
+    "source": "https://pitomnikvlada.ru/app/svg/header-logo.svg"
+  },
+  "poisk": {
+    "name": "Поиск",
+    "source": "https://www.semenasad.ru/images/poisk-logo.svg"
+  },
+  "roplant": {
+    "name": "Рождествено",
+    "source": "https://roplant.ru/img/46591287_180.png"
+  },
+  "ryabinina": {
+    "name": "Рябинины",
+    "source": "https://ryabinina.store/upload/resize_cache/landing/b8d/180_180_2/jbkzcyi411svs2e3l18ll4o5xwuh9vfy.png"
+  },
+  "seasons": {
+    "name": "Сезоны",
+    "source": "https://seasons-plant.ru/img/design/cfg_saas_logotype.png"
+  },
+  "wagon": {
+    "name": "Цветочный вагончик",
+    "source": "https://flowerwagon.ru/wp-content/uploads/2025/12/cropped-favicon-192x192.png"
+  },
+  "chelsea": {
+    "name": "Челси Гарден",
+    "source": "https://chelsea-garden.ru/wp-content/uploads/2026/03/cropped-favi2-180x180.png"
+  },
+  "south": {
+    "name": "Южный",
+    "source": "https://www.uzhniy.ru/local/templates/uzhniy_new/i/logotype.svg"
+  },
+  "yarus": {
+    "name": "Ярус",
+    "source": "https://www.yaruspitomnik.ru/img/design/logo.png"
+  }
+}

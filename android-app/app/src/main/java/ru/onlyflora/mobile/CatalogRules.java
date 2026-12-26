@@ -63,6 +63,43 @@ public final class CatalogRules {
     public static String key(String s) {
         return (s==null?"":s).toLowerCase(Locale.ROOT).replace('ё','е').replaceAll("[^\\p{L}\\p{N}]+"," ").trim();
     }
+    /** Exact canonical aliases only: never assign one nursery's brand to another. */
+    public static String nurseryLogoKey(String name) {
+        String n=key(name).replaceFirst("^питомник (растений )?", "");
+        switch(n){
+            case "садовый лабиринт": return "labyrinth";
+            case "савватеевых": return "savv";
+            case "ниваки": return "nivaki";
+            case "артгрин": case "арт грин": case "artgreen": case "art green": return "artgreen";
+            case "green star garden": return "greenstar";
+            case "бизнес цветок": return "business";
+            case "венев": return "venev";
+            case "грин шоп": case "green shop": case "green shops": return "green-shop";
+            case "дикие травы": return "grasses";
+            case "жабки": return "zhabki";
+            case "корни": return "korni";
+            case "лесопарк стеклянный": return "lesopark";
+            case "малахит": return "malahit";
+            case "многолета": return "mnogoleta";
+            case "никитенко": case "фабрика растений никитенко": return "nikitenko";
+            case "влада ковальчука": return "vlada";
+            case "поиск": return "poisk";
+            case "рождествено": case "roplant": return "roplant";
+            case "рябинины": case "рябининых": return "ryabinina";
+            case "сезоны": return "seasons";
+            case "цветочный вагончик": return "wagon";
+            case "челси гарден": case "chelsea garden": return "chelsea";
+            case "южный": case "пдк южный": return "south";
+            case "ярус": return "yarus";
+            default: return "";
+        }
+    }
+    public static String nurseryInitials(String name) {
+        String n=key(name).replaceFirst("^питомник (растений )?", "");
+        StringBuilder initials=new StringBuilder();
+        for(String word:n.split(" "))if(!word.isEmpty()&&initials.length()<2)initials.append(word.charAt(0));
+        return initials.length()==0?"П":initials.toString().toUpperCase(Locale.ROOT);
+    }
     private static String first(String s) {
         String[] t=key(s).split(" ");
         int i=0;

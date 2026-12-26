@@ -4,6 +4,12 @@ import java.util.*;
 public class CatalogRulesTest {
     static void require(boolean ok,String name){if(!ok)throw new AssertionError(name);}
     public static void main(String[] args)throws Exception{
+        require(CatalogRules.nurseryLogoKey("Питомник «КОРНИ»").equals("korni"),"nursery name alias");
+        require(CatalogRules.nurseryLogoKey("Садовый Лабиринт").equals("labyrinth"),"original labyrinth logo");
+        require(CatalogRules.nurseryLogoKey("Грин шоп").equals("green-shop"),"existing shop logo");
+        require(CatalogRules.nurseryLogoKey("Грин Про").isEmpty(),"no wrong green shop logo");
+        require(CatalogRules.nurseryLogoKey("Питомник Савватеевых").equals("savv"),"savvateev logo");
+        require(CatalogRules.nurseryInitials("Питомник «КОРНИ»").equals("К"),"no quote initials");
         String spruce="Ель колючая 'Blue Diamond'";
         require(CatalogRules.matches("ель",spruce),"spruce");
         require(CatalogRules.matches("ели",spruce),"plural");

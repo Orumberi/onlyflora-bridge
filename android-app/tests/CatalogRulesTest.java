@@ -44,6 +44,17 @@ public class CatalogRulesTest {
         require(CatalogRules.matchesOffer(new String[]{"Жабки","C3",""},offer,1),"cascade choices");
         require(!CatalogRules.matchesOffer(new String[]{"Корни","",""},offer,3),"nursery mismatch");
         require(CatalogRules.remainingStock(3,2)==1&&CatalogRules.remainingStock(3,3)==0&&CatalogRules.remainingStock(1200,1)==998,"quantity limits");
+        require(CatalogRules.exactSku("27172","63798","27172","63798"),"same cart SKU");
+        require(!CatalogRules.exactSku("27172","63798","999","63798"),"no product substitution");
+        require(!CatalogRules.exactSku("27172","63798","27172","999"),"no SKU substitution");
+        require(!CatalogRules.cartStockIssue(38850,2,3).isEmpty(),"insufficient live quantity");
+        require(!CatalogRules.cartStockIssue(38850,0,1).isEmpty(),"sold out");
+        require(!CatalogRules.cartStockIssue(0,5,1).isEmpty(),"missing price");
+        require(CatalogRules.cartStockIssue(38850,null,1).isEmpty(),"unknown stock remains unconfirmed");
+        require(CatalogRules.cartStockIssue(38850,1627,999).isEmpty(),"large stock valid");
+        require(CatalogRules.exactPlanCandidate("Астильба Арендса Вижн ин Пинк","Астильба Арендса Вижн ин Пинк","27172","63798",112500,33),"live exact astilbe recovered");
+        require(!CatalogRules.exactPlanCandidate("Астильба Арендса Вижн ин Пинк","Астильба Арендса Диамант","27181","63819",63000,24),"no cultivar substitution");
+        require(!CatalogRules.exactPlanCandidate("Туя Даника","Туя Даника","123","456",1000,null),"no auto-allocation without confirmed stock");
         String[] seasons={"winter","winter","spring","spring","spring","summer","summer","summer","autumn","autumn","autumn","winter"};
         for(int m=1;m<=12;m++)require(CatalogRules.marketplaceSeason(m).equals(seasons[m-1]),"marketplace season month "+m);
         require(CatalogRules.imageSample(1672,941,2400)==1,"hero original resolution");

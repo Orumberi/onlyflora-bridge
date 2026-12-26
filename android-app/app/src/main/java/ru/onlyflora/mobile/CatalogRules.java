@@ -137,6 +137,19 @@ public final class CatalogRules {
         return true;
     }
     public static int remainingStock(int stock,int inCart){return Math.max(0,Math.min(999,stock)-inCart);}
+    /** A cart line must retain the exact product/SKU, valid price and sufficient live stock. Null stock is not a confirmed quantity. */
+    public static boolean exactSku(String productId,String skuId,String liveProductId,String liveSkuId){
+        return realId(productId)&&realId(skuId)&&productId.equals(liveProductId)&&skuId.equals(liveSkuId);
+    }
+    public static String cartStockIssue(long unitPrice,Integer stock,int quantity){
+        if(unitPrice<=0)return "Цена недоступна";
+        if(quantity<1||quantity>999)return "Некорректное количество";
+        if(stock!=null&&stock<quantity)return stock<=0?"Нет в наличии":"Доступно только "+stock+" шт.";
+        return "";
+    }
+    public static boolean exactPlanCandidate(String requested,String offered,String productId,String skuId,long price,Integer stock){
+        return sameName(requested,offered)&&!key(requested).isEmpty()&&realId(productId)&&realId(skuId)&&price>0&&stock!=null&&stock>0;
+    }
     // Same calendar mapping as the live OnlyFlora theme (December–February).
     public static String marketplaceSeason(int month){
         if(month<1||month>12)throw new IllegalArgumentException("Invalid month");

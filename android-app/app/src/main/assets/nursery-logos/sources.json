@@ -94,5 +94,9 @@
   "yarus": {
     "name": "Ярус",
     "source": "https://www.yaruspitomnik.ru/img/design/logo.png"
+  },
+  "imperial": {
+    "name": "Империал Гарден",
+    "source": "https://imperialgarden.ru/local/templates/imperialgarden/images/content/favicon/android-icon-192x192.png"
   }
 }

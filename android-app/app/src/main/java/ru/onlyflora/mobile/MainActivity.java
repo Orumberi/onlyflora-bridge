@@ -107,7 +107,7 @@ public class MainActivity extends Activity {
     private String http(String url,JSONObject payload,boolean order)throws Exception{
         URL address=new URL(url);if(!"https".equals(address.getProtocol()))throw new IOException("Небезопасный адрес");
         HttpURLConnection c=(HttpURLConnection)address.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(35000);
-        c.setRequestProperty("Accept","application/json, text/html");c.setRequestProperty("User-Agent","OnlyFloraAndroid/2.0.7");
+        c.setRequestProperty("Accept","application/json, text/html");c.setRequestProperty("User-Agent","OnlyFloraAndroid/2.0.8");
         if(order)c.setRequestProperty("Origin",APP);
         try{if(payload!=null){c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json; charset=utf-8");try(OutputStream out=c.getOutputStream()){out.write(payload.toString().getBytes(StandardCharsets.UTF_8));}}
             int code=c.getResponseCode();InputStream in=code>=200&&code<300?c.getInputStream():c.getErrorStream();String response=in==null?"":new String(read(in,30*1024*1024),StandardCharsets.UTF_8);
@@ -194,8 +194,9 @@ public class MainActivity extends Activity {
                 b=BitmapFactory.decodeStream(in);if(b!=null)bitmaps.put("nursery:"+key,b);
             }catch(IOException ignored){}
             if(b!=null){
-                ImageView image=new ImageView(this);image.setImageBitmap(b);image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                image.setBackground(outline(WHITE,40));image.setPadding(dp(6),dp(6),dp(6),dp(6));
+                Bitmap round=bitmaps.get("nursery-round:"+key);
+                if(round==null){round=roundNurseryLogo(b,key);bitmaps.put("nursery-round:"+key,round);}
+                ImageView image=new ImageView(this);image.setImageBitmap(round);image.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 image.setContentDescription(label);return image;
             }
         }
@@ -204,6 +205,36 @@ public class MainActivity extends Activity {
         int n=Math.floorMod(CatalogRules.key(label).hashCode(),tones.length);
         GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,tones[n]);bg.setCornerRadius(dp(40));
         TextView mark=text(CatalogRules.nurseryInitials(label),15,WHITE,true);mark.setGravity(Gravity.CENTER);mark.setBackground(bg);mark.setContentDescription(label);return mark;
+    }
+    /** Draw a single real circular avatar. Match the brand background and fit the artwork within the safe circle. */
+    private Bitmap roundNurseryLogo(Bitmap raw,String key){
+        final int size=256,w=raw.getWidth(),h=raw.getHeight();final float center=size/2f;
+        boolean solid=key.equals("greenstar")||key.equals("business")||key.equals("imperial");
+        boolean quadrant=key.equals("mnogoleta");
+        int bg=solid?raw.getPixel(0,0):WHITE;
+        int[] pixels=new int[w*h];raw.getPixels(pixels,0,w,0,0,w,h);
+        double radius=0;
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            int c=pixels[y*w+x];int diff=Math.max(Math.abs(Color.red(c)-Color.red(bg)),Math.max(Math.abs(Color.green(c)-Color.green(bg)),Math.abs(Color.blue(c)-Color.blue(bg))));
+            if(diff>(solid?18:32))radius=Math.max(radius,Math.hypot(x+.5-w/2.0,y+.5-h/2.0));
+        }
+        if(quadrant||radius<1)radius=Math.hypot(w/2.0,h/2.0);
+        float scale=(float)Math.min(112.0/radius,244.0/Math.max(w,h));
+        float left=center-w*scale/2,top=center-h*scale/2;
+        Bitmap base=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
+        Canvas stage=new Canvas(base);stage.drawColor(bg);
+        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+        if(quadrant){
+            // Extend the four colours of the original emblem, not a white square frame.
+            BitmapShader edge=new BitmapShader(raw,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
+            Matrix toAvatar=new Matrix();toAvatar.setScale(scale,scale);toAvatar.postTranslate(left,top);edge.setLocalMatrix(toAvatar);
+            paint.setShader(edge);stage.drawRect(0,0,size,size,paint);paint.setShader(null);
+        }else stage.drawBitmap(raw,null,new RectF(left,top,left+w*scale,top+h*scale),paint);
+        Bitmap result=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
+        Canvas output=new Canvas(result);paint.setShader(new BitmapShader(base,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP));
+        output.drawCircle(center,center,center-1,paint);paint.setShader(null);
+        if(!solid&&!quadrant){paint.setColor(LINE);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.5f);output.drawCircle(center,center,center-1.5f,paint);}
+        return result;
     }
     private String nurseryFilter="";
     private void nurseryList(){frame("nurseries","Питомники");EditText input=field(body,"Найти питомник",InputType.TYPE_CLASS_TEXT);LinearLayout list=vertical();add(body,list);async(this::getNurseries,arr->{Runnable draw=()->{list.removeAllViews();String q=normalize(input.getText().toString());ArrayList<JSONObject> visible=new ArrayList<>();for(int i=0;i<arr.length();i++){JSONObject n=arr.optJSONObject(i);if(n!=null&&normalize(n.optString("name")).contains(q))visible.add(n);}for(int i=0;i<visible.size();i+=3){LinearLayout r=new LinearLayout(this);for(int j=0;j<3;j++){LinearLayout cell=vertical();cell.setGravity(Gravity.CENTER);r.addView(cell,new LinearLayout.LayoutParams(0,-2,1));if(i+j>=visible.size())continue;JSONObject n=visible.get(i+j);String label=n.optString("name");cell.addView(nurseryLogo(label),new LinearLayout.LayoutParams(dp(62),dp(62)));TextView t=text(label,10,INK,true);t.setGravity(Gravity.CENTER);cell.addView(t);cell.setOnClickListener(v->openNursery(n));}add(list,r);}note(list,"Найдено: "+visible.size());};input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){draw.run();}public void afterTextChanged(android.text.Editable e){}});draw.run();},list);}

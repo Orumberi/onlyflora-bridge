@@ -68,6 +68,7 @@ public final class CatalogRules {
         String n=key(name).replaceFirst("^питомник (растений )?", "");
         switch(n){
             case "садовый лабиринт": return "labyrinth";
+            case "империал гарден": case "imperial garden": case "imperial garden by riviera": return "imperial";
             case "савватеевых": return "savv";
             case "ниваки": return "nivaki";
             case "артгрин": case "арт грин": case "artgreen": case "art green": return "artgreen";

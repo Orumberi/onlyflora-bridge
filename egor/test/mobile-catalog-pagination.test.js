@@ -101,3 +101,16 @@ test("desktop pagination is left to the existing theme", async () => {
     assert.equal(f.w.document.querySelector("#product-list").classList.contains("of-mobile-pagination-ready"), false);
   } finally { f.dom.window.close(); }
 });
+
+test("AJAX fragment and relative links are supported, and fallback navigation is available", async () => {
+  const f = fixture();
+  try {
+    f.w.fetch = async () => ({ok:false});
+    f.button.click(); await tick();
+    assert.match(f.w.document.querySelector('[role="status"] a').href, /page=2/);
+    f.w.fetch = async () => ({ok:true, url:"https://onlyflora.ru/category/plants/?page=2", text:async()=>'<ul class="product-list">'+row(3).replaceAll('/plant-3/', 'plant-3/')+'</ul>'});
+    f.button.click(); await tick();
+    assert.equal(f.catalog.children.length,3);
+    assert.equal(f.catalog.lastElementChild.querySelector(".of-mobile-card-button").href,"https://onlyflora.ru/category/plants/plant-3/");
+  } finally {f.dom.window.close();}
+});

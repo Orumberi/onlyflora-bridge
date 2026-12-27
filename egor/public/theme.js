@@ -13,9 +13,44 @@
   // rendered the homepage with a root-link fallback for "Хвойные растения".
   installConiferNavigation();
   installMobilePagination();
+  installReadableMobileCards();
   installProductCategoryImages();
 
   installTouchAndCheckoutFix();
+
+  function installReadableMobileCards() {
+    if (document.getElementById("of-readable-mobile-cards-v1")) return;
+    const style = document.createElement("style");
+    style.id = "of-readable-mobile-cards-v1";
+    style.textContent = `
+      @media(max-width:767px){
+        body #product-list ul.product-list li[data-product-id] .product_title,
+        body #product-list ul.product-list li[data-product-id] .product:hover .product_title,
+        body #product-list .of-mobile-card-title{
+          display:block!important;position:static!important;height:auto!important;min-height:0!important;
+          max-height:none!important;overflow:visible!important;white-space:normal!important;
+          overflow-wrap:anywhere!important;-webkit-line-clamp:unset!important;line-height:1.28!important;
+          box-sizing:border-box!important;opacity:1!important;mask-image:none!important;
+        }
+        body #product-list ul.product-list li[data-product-id] .product_details,
+        body #product-list ul.product-list li[data-product-id] .summary{display:none!important;}
+        body #product-list ul.product-list li[data-product-id] .border_holder,
+        body #product-list ul.product-list li[data-product-id] .product_content{
+          position:relative!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;
+        }
+        body #product-list ul.product-list li[data-product-id] .image_holder,
+        body #product-list ul.product-list li[data-product-id] .image_holder .valign,
+        body #product-list ul.product-list li[data-product-id] .image_holder .cover-container{
+          min-height:0!important;height:auto!important;
+        }
+        body #product-list ul.product-list li[data-product-id] .image_holder img{
+          min-height:0!important;height:auto!important;max-height:150px!important;object-fit:contain!important;
+        }
+        body #product-list .of-mobile-card-media img.is-category{object-fit:contain!important;}
+      }
+    `;
+    document.head.append(style);
+  }
 
   function installTouchAndCheckoutFix() {
     if (document.getElementById("of-touch-checkout-fix")) return;
@@ -85,7 +120,7 @@
       [43,"береза|березы|betula"],[44,"вяз|вязы|ильм|ulmus"],[45,"дуб|дубы|quercus"],[46,"ива|ивы|salix"],[47,"клен|клены|acer"],[48,"липа|липы|tilia"],[49,"рябина|рябины|sorbus"],[50,"тополь|тополя|populus"],[51,"черемуха|черемухи|padus"],[52,"ясень|ясени|fraxinus"],
       [56,"барбарис|барбарисы|berberis"],[57,"бересклет|бересклеты|euonymus"],[58,"боярышник|боярышники|crataegus"],[59,"вейгела|вейгелы|weigela"],[60,"гортензия|гортензии|hydrangea"],[65,"дерен|дерены|cornus"],[66,"жимолость|жимолости|lonicera"],[67,"калина|калины|viburnum"],[68,"кизильник|кизильники|cotoneaster"],[69,"лапчатка|лапчатки|potentilla"],[70,"пузыреплодник|пузыреплодники|physocarpus"],[71,"сирень|сирени|syringa"],[72,"спирея|спиреи|spiraea"],[73,"чубушник|чубушники|philadelphus"],
       [109,"роза|розы|rosa"],[164,"ель|ели|picea"],[165,"сосна|сосны|pinus"],[166,"туя|туи|thuja"],[167,"можжевельник|можжевельники|juniperus"],[168,"пихта|пихты|abies"],[169,"лиственница|лиственницы|larix"],[170,"кипарисовик|тсуга|микробиота|псевдотсуга|лжетсуга|кедр|chamaecyparis|tsuga|microbiota|pseudotsuga|cedrus"],
-      [84,"астильба|астильбы|astilbe"],[85,"астра|астры|aster|symphyotrichum"],[86,"гейхера|гейхеры|heuchera"],[87,"герань|герани|geranium"],[88,"ирис|ирисы|iris"],[89,"котовник|котовники|nepeta"],[90,"лилейник|лилейники|hemerocallis"],[91,"пион|пионы|paeonia"],[92,"шалфей|шалфеи|salvia"],[93,"эхинацея|эхинацеи|echinacea"],[94,"папоротник|папоротники"],[83,"лилия|георгина|георгин|дельфиниум|лабазник|гипсофила|кампанула|хоста|флокс|рудбекия|лилии|lilium|delphinium"],
+      [84,"астильба|астильбы|astilbe"],[85,"астра|астры|aster|symphyotrichum"],[86,"гейхера|гейхеры|heuchera"],[87,"герань|герани|geranium"],[88,"ирис|ирисы|iris"],[89,"котовник|котовники|nepeta"],[90,"лилейник|лилейники|hemerocallis"],[91,"пион|пионы|paeonia"],[92,"шалфей|шалфеи|salvia"],[93,"эхинацея|эхинацеи|echinacea"],[94,"папоротник|папоротники|кочедыжник|адиантум|щитовник|страусник|оноклея|осмунда|чистоуст|многорядник|листовик|лунокучник|костенец|орляк|athyrium|adiantum|dryopteris|matteuccia|onoclea|osmunda|polystichum|asplenium"],[83,"лилия|георгина|георгин|дельфиниум|лабазник|гипсофила|кампанула|хоста|флокс|рудбекия|лилии|lilium|delphinium"],
       [96,"вейник|щучка|молиния|колосняк|канареечник|мискантус|овсяница|осока|просо|пеннисетум|calamagrostis|miscanthus|festuca"],
       [117,"клематис|девичий виноград|актинидия|плющ|ипомея|clematis"],[122,"арония|груша|груши|слива|сливы|вишня|вишни|черешня|абрикос|персик|смородина|крыжовник|малина|ежевика|клубника|земляника|голубика|aronia|pyrus"],[42,"бук|маакия|каштан|акация|робиния|граб|ольха|fagus"],[74,"форзиция|дейция|самшит|рододендрон|азалия|буддлея|снежноягодник"],
     ].map(([id, names]) => [String(id), new RegExp("^(?:" + names + ")(?=$|[^a-zа-я0-9])","i")]);
@@ -195,14 +230,15 @@
   // Keep that view in sync and give it a loader independent of the hidden list's
   // scroll position. This also runs when the pinned loader already built the UI.
   function installMobilePagination() {
-    if (document.documentElement.dataset.ofMobilePagination === "1") return;
+    if (document.documentElement.dataset.ofMobilePaginationV2 === "1") return;
+    document.documentElement.dataset.ofMobilePaginationV2 = "1";
     document.documentElement.dataset.ofMobilePagination = "1";
     const mobile = window.matchMedia("(max-width: 767px)");
     const states = new WeakMap();
     const pagingSelector = ".lazyloading-paging, .paging-nav";
     const text = node => (node?.textContent || "").replace(/\s+/g, " ").trim();
     const nextPage = paging => {
-      const current = Number(text(paging?.querySelector("li.selected a"))) || 1;
+      const current = Number(text(paging?.querySelector("li.selected a, li.selected, .current, [aria-current=page]"))) || Number(new URL(location.href).searchParams.get("page")) || 1;
       return [...(paging?.querySelectorAll("a[href]") || [])].map(link => {
         const url = new URL(link.getAttribute("href"), location.href);
         return {url, page: Number(url.searchParams.get("page"))};
@@ -283,6 +319,8 @@
       sync(source, catalog);
       let state = states.get(source);
       if (!state) {
+        // A pinned legacy theme loader may have already created unusable controls.
+        holder.querySelectorAll(".of-mobile-pagination").forEach(el => el.remove());
         const controls = document.createElement("div");
         controls.className = "of-mobile-pagination";
         const button = document.createElement("button");
@@ -308,7 +346,19 @@
             const response = await fetch(url, {credentials: "same-origin", signal: abort.signal});
             if (!response.ok) throw new Error("HTTP " + response.status);
             const page = new DOMParser().parseFromString(await response.text(), "text/html");
-            const rows = [...page.querySelectorAll("#product-list .product-list > [data-product-id]")];
+            const pageSource = page.querySelector("#product-list .product-list") || page.querySelector(".product-list");
+            const rows = pageSource ? [...pageSource.querySelectorAll(":scope > [data-product-id]")] : [];
+            // Some Shop-Script routes return an unwrapped AJAX product fragment.
+            if (!pageSource && !rows.length) rows.push(...page.querySelectorAll("li[data-product-id]"));
+            const base = response.url || url;
+            for (const node of page.querySelectorAll("[href], [src], [data-src]")) {
+              for (const attr of ["href", "src", "data-src"]) {
+                const val = node.getAttribute(attr);
+                if (val && !/^(?:#|data:|javascript:|mailto:|tel:)/i.test(val)) {
+                  try { node.setAttribute(attr, new URL(val, base).href); } catch {}
+                }
+              }
+            }
             if (!rows.length) throw new Error("Empty product page");
             if (!source.isConnected) return;
             const known = new Set([...source.children].map(row => row.dataset.productId));
@@ -324,7 +374,11 @@
             sync(source, catalog);
             status.textContent = "Показано товаров: " + catalog.querySelectorAll(".of-mobile-card").length;
           } catch {
-            status.textContent = "Не удалось загрузить товары. Нажмите «Ещё», чтобы повторить.";
+            status.textContent = "Не удалось загрузить товары. Нажмите «Ещё», чтобы повторить, или ";
+            const nextLink = document.createElement("a");
+            nextLink.href = url;
+            nextLink.textContent = "открыть следующую страницу";
+            status.append(nextLink);
           } finally {
             clearTimeout(timeout);
             state.busy = false;

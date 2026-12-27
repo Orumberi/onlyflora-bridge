@@ -1,6 +1,6 @@
 import csv,json,tempfile,unittest
 from pathlib import Path
-from price_guard import classify_title,dimension,savvateev_characteristic,scan,FIELDS,source_patch
+from price_guard import classify_title,dimension,savvateev_characteristic,scan,FIELDS,source_patch,open_source,container_column
 
 class FakeSheet:
     nrows=2
@@ -26,6 +26,28 @@ class PriceGuardTests(unittest.TestCase):
         self.assertEqual(classify_title("Ель сербская 60–80 см")["field"],"height")
         self.assertEqual(classify_title("#NAME?")["action"],"block")
         self.assertIsNone(classify_title("Клен гиннала"))
+        for title in ("Осмунда королевская _", "Кочедыжник Металликум (", "♦Дерен"):
+            self.assertEqual(classify_title(title)["kind"],"malformed_title")
+    def test_explicit_xlsx_columns(self):
+        import openpyxl
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"plants.xlsx"
+            w=openpyxl.Workbook()
+            s=w.active
+            s.append(["Наименование","Латинское название","Высота, см","Обхват ствола, см","Вид упаковки","Цена с НДС, руб"])
+            s.append(["Береза карельская КС-06-1","Betula","400-450","14/16","WRB",45000])
+            w.save(p)
+            row={"source_sheet":"Sheet","source_row":"2","original_name":"Береза карельская КС-06-1","purchase_price":"45000","stock":"","height":"6–1 см","girth":"14–16 см","container":"WRB"}
+            parsed,changes=source_patch(row,open_source(p))
+            self.assertEqual(changes,{"height":{"before":"6–1 см","after":"400–450 см"}})
+            self.assertEqual(parsed["container"],"WRB")
+            with self.assertRaises(ValueError):source_patch({**row,"stock":"12"},open_source(p))
+            s.cell(1,3,"Размер")
+            w.save(p)
+            with self.assertRaises(ValueError):open_source(p)
+        self.assertEqual(container_column("С2/3"),"C2-3")
+        self.assertEqual(container_column("ОКС"),"ОКС")
+        with self.assertRaises(ValueError): container_column("6-1")
     def test_source_patches_dimensions_only(self):
         row={"source_sheet":"ПОЛЕ","source_row":"2","original_name":"Береза карельская КС-06-1","purchase_price":"45000.0","stock":"2","height":"6–1 см","girth":"14–16 см"}
         val,changes=source_patch(row,{"ПОЛЕ":(FakeSheet(),0)})

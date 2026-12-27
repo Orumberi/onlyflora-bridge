@@ -59,6 +59,8 @@ def classify_title(name: str) -> dict | None:
     name = name.strip()
     if not name or name.upper() in EXCEL_ERRORS:
         return {"kind": "invalid_name", "action": "block"}
+    if name.count("(") != name.count(")") or name.count("[") != name.count("]") or re.search(r"[_♦◆�]|[,:;]+$", name):
+        return {"kind": "malformed_title", "action": "review"}
     for field, regex in TITLE_RULES:
         m = regex.search(name)
         if m and m.start() > 0 and name[:m.start()].strip(",; —–"):
@@ -68,7 +70,80 @@ def classify_title(name: str) -> dict | None:
         return {"kind": "numeric_identity_or_unparsed_value", "action": "review"}
     return None
 
+def cell_text(value):
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value).strip()
+
+# Exact header signatures. No column guessing or inference from a title.
+# None means that the corresponding information is not supplied in a column.
+XLSX_PROFILES = (
+    (("Наименование", "Объем контейнера", "Цена, руб"), {"name": 0, "container": 1, "price": 2}),
+    (("Наименование", "Латинское название", "Высота, см", "Обхват ствола, см", "Вид упаковки", "Цена с НДС, руб"), {"name": 0, "height": 2, "girth": 3, "container": 4, "price": 5}),
+    (("№", "", "Наименование", "Контейнер", "Цена, ОПТ", "Цена ЛД", "Цена, Розница"), {"name": 2, "container": 3, "price": 4}),
+    (("№", "Наименование", "Обхват ствола", "Высота", "Тип упаковки корневой системы", "Розничная цена, руб"), {"name": 1, "girth": 2, "height": 3, "container": 4, "price": 5}),
+    (("№", "Наименование", "Высота (см)", "Стоимость", "Готовность к отгрузке"), {"name": 1, "height": 2, "price": 3}),
+    (("№", "Наименование", "Упаковка", "Стоимость", "Готовность к отгрузке"), {"name": 1, "container": 2, "price": 3}),
+)
+
+class XlsxSheet:
+    def __init__(self, rows):
+        self.rows = rows
+        self.nrows = len(rows)
+    def row_values(self, i):
+        return self.rows[i]
+
+def open_xlsx_source(path):
+    import openpyxl
+    book = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    sheets = {}
+    try:
+        for sheet in book:
+            rows = list(sheet.values)
+            matches = []
+            for i, cells in enumerate(rows[:50]):
+                for headers, columns in XLSX_PROFILES:
+                    actual = tuple(norm(cell_text(v)) for v in cells[:len(headers)])
+                    if actual == tuple(norm(v) for v in headers):
+                        matches.append((i, columns))
+            if len(matches) == 1:
+                i, columns = matches[0]
+                sheets[sheet.title] = (XlsxSheet(rows), i, columns)
+    finally:
+        book.close()
+    if not sheets:
+        raise ValueError("Не найден однозначный заголовок подтверждённого XLSX-профиля")
+    return sheets
+
+def container_column(value):
+    value = cell_text(value).upper()
+    if value in ("ОКС", "ЗКС"):
+        return value
+    value = value.replace("С", "C").replace("Р", "P")
+    value = re.sub(r"\s+", "", value).replace(".", ",").replace("–", "-")
+    if value in ("", "-", "—"):
+        return ""
+    if value == "КОМ":
+        return "WRB"
+    if re.fullmatch(r"[CP]\d+(?:,\d+)?(?:[-/][CP]?\d+(?:,\d+)?)?", value):
+        return re.sub(r"[-/][CP]?", "-", value)
+    if value in {"WRB", "RB", "ОКС", "ЗКС"}:
+        return value
+    raise ValueError(f"Неподтверждённая упаковка: {value}")
+
+def explicit_dimension(value, *, girth=False):
+    value = cell_text(value)
+    if girth:
+        value = value.replace("/", "-")
+    return dimension(value)
+
 def open_source(path):
+    if Path(path).suffix.lower() == ".xlsx":
+        return open_xlsx_source(path)
+    if Path(path).suffix.lower() != ".xls":
+        raise ValueError("Неподдерживаемый формат исходного прайса")
     import xlrd
     book = xlrd.open_workbook(str(path))
     sheets = {}
@@ -86,11 +161,31 @@ def open_source(path):
     return sheets
 
 def source_patch(row, sheets):
-    sheet, header = sheets[row["source_sheet"]]
+    profile = sheets[row["source_sheet"]]
+    sheet, header = profile[:2]
     i = int(row["source_row"]) - 1
     if i <= header or i >= sheet.nrows:
         raise ValueError("Строка вне области прайса")
     cells = sheet.row_values(i)
+    if len(profile) == 3:
+        columns = profile[2]
+        def cell(key):
+            return cells[columns[key]] if key in columns else ""
+        if cell_text(cell("name")) != row["original_name"]:
+            raise ValueError("Не совпадает исходное название")
+        if num(cell_text(cell("price"))) != num(row["purchase_price"]):
+            raise ValueError("Не совпадает исходная цена")
+        if num(cell_text(cell("stock"))) != num(row["stock"]):
+            raise ValueError("Не совпадает исходный остаток")
+        if any(row.get(k, "").strip() not in MISSING for k in ("age", "width", "stem_height", "rootball")):
+            raise ValueError("Есть дополнительные характеристики без подтверждённых столбцов")
+        parsed = {"height": explicit_dimension(cell("height")),
+                  "girth": explicit_dimension(cell("girth"), girth=True),
+                  "container": container_column(cell("container")),
+                  "raw_characteristic": json.dumps({k: cell_text(cell(k)) for k in ("height", "girth", "container")}, ensure_ascii=False)}
+        changes = {k: {"before": row[k], "after": parsed[k]}
+                   for k in ("height", "girth", "container") if row[k] != parsed[k]}
+        return parsed, changes
     name = str(cells[3]).strip()
     if not name or name != row["original_name"]:
         raise ValueError("Не совпадает исходное название")
@@ -131,7 +226,7 @@ def scan(normalized, source=None):
                 counters["profile_rows"] += 1
                 try:
                     parsed, changes = source_patch(r, raw)
-                    fixed = {**r, "height": parsed["height"], "girth": parsed["girth"]}
+                    fixed = {**r, **{k:parsed[k] for k in ("height", "girth", "container") if k in parsed}}
                     # Dedup only as review: distinguish physical variants, keep every source SKU.
                     key = tuple(norm(fixed[k]) for k in ("supplier","canonical_name","height","width","girth","age","stem_height","form_type","container","rootball")) + (parsed["raw_characteristic"],)
                     updated_keys[key].append(ref)
@@ -162,7 +257,7 @@ def scan(normalized, source=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--normalized", required=True, type=Path)
-    parser.add_argument("--savvateev-xls", type=Path)
+    parser.add_argument("--source", "--savvateev-xls", dest="savvateev_xls", type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--strict", action="store_true", help="Fail closed when there are unreconciled findings")
     args = parser.parse_args()

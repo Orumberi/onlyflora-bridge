@@ -156,8 +156,9 @@ def prepare(normalized, source, candidate, output, report_path):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    for name in ("normalized", "savvateev-xls", "webasyst-csv", "out", "report"):
+    for name in ("normalized", "webasyst-csv", "out", "report"):
         p.add_argument("--"+name, required=True, type=Path)
+    p.add_argument("--source", "--savvateev-xls", dest="savvateev_xls", required=True, type=Path)
     a = p.parse_args()
     result = prepare(a.normalized, a.savvateev_xls, a.webasyst_csv, a.out, a.report)
     print(json.dumps({k:v for k,v in result.items() if k != "export_examples"}, ensure_ascii=False))

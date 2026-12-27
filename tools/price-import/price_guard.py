@@ -183,6 +183,17 @@ def source_patch(row, sheets):
                   "girth": explicit_dimension(cell("girth"), girth=True),
                   "container": container_column(cell("container")),
                   "raw_characteristic": json.dumps({k: cell_text(cell(k)) for k in ("height", "girth", "container")}, ensure_ascii=False)}
+        for field in ("height", "girth", "container"):
+            if field in columns or row[field].strip() in MISSING:
+                continue
+            # A container range that was also parsed into the girth field is
+            # an evidence-backed error. Other values without original column
+            # evidence are not silently erased, even in a proposed patch.
+            raw_package = cell_text(cell("container")).upper()
+            package = re.fullmatch(r"[CСPР](\d+)[/-][CСPР]?(\d+)", raw_package)
+            if field == "girth" and package and row[field] == dimension("-".join(package.groups())):
+                continue
+            raise ValueError(f"Нет подтверждённого столбца для характеристики {field}")
         changes = {k: {"before": row[k], "after": parsed[k]}
                    for k in ("height", "girth", "container") if row[k] != parsed[k]}
         return parsed, changes

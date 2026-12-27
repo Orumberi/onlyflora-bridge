@@ -48,6 +48,13 @@ class PriceGuardTests(unittest.TestCase):
         self.assertEqual(container_column("С2/3"),"C2-3")
         self.assertEqual(container_column("ОКС"),"ОКС")
         with self.assertRaises(ValueError): container_column("6-1")
+    def test_missing_column_does_not_erase_unverified_values(self):
+        from price_guard import XlsxSheet
+        sheets={"Sheet":(XlsxSheet([[""],["Астильба","С2/3",100]]),0,{"name":0,"container":1,"price":2})}
+        row={"source_sheet":"Sheet","source_row":"2","original_name":"Астильба","purchase_price":"100","stock":"","height":"","girth":"2–3 см","container":"C2"}
+        _,changes=source_patch(row,sheets)
+        self.assertEqual(changes,{"girth":{"before":"2–3 см","after":""},"container":{"before":"C2","after":"C2-3"}})
+        with self.assertRaises(ValueError):source_patch({**row,"height":"20–40 см"},sheets)
     def test_source_patches_dimensions_only(self):
         row={"source_sheet":"ПОЛЕ","source_row":"2","original_name":"Береза карельская КС-06-1","purchase_price":"45000.0","stock":"2","height":"6–1 см","girth":"14–16 см"}
         val,changes=source_patch(row,{"ПОЛЕ":(FakeSheet(),0)})

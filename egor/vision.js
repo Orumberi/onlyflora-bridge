@@ -12,6 +12,7 @@ const responseSchema = {
 };
 
 export function validatePhoto(dataUrl) {
+  if (typeof dataUrl !== "string" || dataUrl.length > 7_000_000) throw Object.assign(new Error("Нужна фотография JPEG, PNG или WebP до 5 МБ."), { status: 400 });
   const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl || "");
   if (!match) throw Object.assign(new Error("Нужна фотография JPEG, PNG или WebP."), { status: 400 });
   const bytes = Buffer.from(match[2], "base64");
@@ -75,7 +76,7 @@ function parseExtractionJson(output) {
 }
 
 async function recognizeWithTimeweb(image, { apiKey, model, fetchImpl }) {
-  const response = await fetchImpl(`${TIMEWEB_API_BASE}/chat/completions`, { method: "POST", signal: AbortSignal.timeout(90000),
+  const response = await fetchImpl(`${TIMEWEB_API_BASE}/chat/completions`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(90000),
     headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
     body: JSON.stringify({ model, max_tokens: 4000, response_format: { type: "json_object" }, messages: [
       { role: "system", content: `${VISION_INSTRUCTIONS}\nВерни только JSON по этой схеме: ${JSON.stringify(responseSchema)}` },
@@ -98,7 +99,7 @@ export async function recognizePhoto(image, { apiKey, model, provider = "openai"
   if (!apiKey || !model) throw Object.assign(new Error("Распознавание фото ещё не подключено. Пока можно вставить список текстом."), { status: 503 });
   if (provider === "timeweb") return recognizeWithTimeweb(image, { apiKey, model, fetchImpl });
   const request = selectedModel => fetchImpl(`${OPENAI_API_BASE}/responses`, {
-    method: "POST", signal: AbortSignal.timeout(90000),
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(90000),
     headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
     body: JSON.stringify(requestBody(selectedModel, { type: "input_image", image_url: image, detail: "high" })),
   });

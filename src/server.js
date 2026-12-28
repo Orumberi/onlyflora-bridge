@@ -10,6 +10,7 @@ import {
 } from "@modelcontextprotocol/sdk/server/auth/router.js";
 
 import { config } from "./config.js";
+import { openRuntimeSecurityStore } from "./security-store.js";
 import { createOnlyFloraMcpServer } from "./mcp.js";
 import { createMobileApiRouter } from "./mobile-api.js";
 import { OnlyFloraOAuthProvider } from "./oauth.js";
@@ -51,8 +52,9 @@ app.get("/downloads/OnlyFlora-2.0.10-preview.apk", (_req, res) => {
 });
 
 // Keep Egor's authentication/body limits/error handling ahead of the MCP parser.
-app.use("/egor", createEgorRouter());
-app.use("/mobile/api", createMobileApiRouter());
+const securityStore = openRuntimeSecurityStore({secret: process.env.SECURITY_HMAC_SECRET || config.authSecret});
+app.use("/egor", createEgorRouter({securityStore}));
+app.use("/mobile/api", createMobileApiRouter({securityStore}));
 app.use(express.json({ limit: "8mb" }));
 
 const baseUrl = new URL(config.appBaseUrl || `http://localhost:${config.port}`);

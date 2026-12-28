@@ -1,3 +1,4 @@
+import { openPostgresSecurityStore } from "./security-postgres.js";
 import { DatabaseSync } from "node:sqlite";
 import { createHmac } from "node:crypto";
 import { mkdirSync, chmodSync } from "node:fs";
@@ -92,4 +93,23 @@ export function configuredLimit(value, fallback, maximum) {
   if (value === undefined || value === "") return fallback;
   if (!/^\d+$/.test(String(value)) || Number(value) > maximum) throw new Error("Invalid security limit");
   return Number(value);
+}
+
+// A container filesystem is not a durable store. A missing production configuration
+// disables only stateful features, not the public catalog or MCP server.
+export function unavailableSecurityStore(){
+  const blocked=()=>{throw Object.assign(new Error("Защищённое хранилище не подключено."),{status:503});};
+  return {configured:false,ping:async()=>false,reserve:blocked,release:blocked,complete:blocked,uncertain:blocked,consume:blocked};
+}
+
+export function openRuntimeSecurityStore({env=process.env, secret, test=false}={}) {
+  if(test)return openSecurityStore({path:":memory:",secret});
+  if(env.SECURITY_DATABASE_URL) {
+    try{return openPostgresSecurityStore({connectionString:env.SECURITY_DATABASE_URL,ca:env.SECURITY_DB_CA_PEM,secret});}
+    catch {return unavailableSecurityStore();}
+  }
+  if(env.SECURITY_DB_PATH && env.SECURITY_DB_PATH!==":memory:" && env.SECURITY_DB_PATH.startsWith("/")) {
+    try{return openSecurityStore({path:env.SECURITY_DB_PATH,secret});}catch{return unavailableSecurityStore();}
+  }
+  return unavailableSecurityStore();
 }

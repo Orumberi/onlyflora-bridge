@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { planSchema, parseText } from "./schema.js";
 import { recognizePhoto, validatePhoto } from "./vision.js";
 import { config } from "../src/config.js";
-import { configuredLimit, openSecurityStore } from "../src/security-store.js";
+import { configuredLimit, openRuntimeSecurityStore } from "../src/security-store.js";
 import { buildPlan, offersForName } from "./catalog.js";
 import { EgorCatalog } from "./search.js";
 
@@ -21,8 +21,7 @@ export function createEgorRouter({ env = process.env, catalog, recognize = recog
   const photoOptions = timewebPhotoReady
     ? { apiKey: env.EGOR_TIMEWEB_AI_KEY, model: env.EGOR_TIMEWEB_AI_MODEL || "openai/gpt-4.1-mini", provider: "timeweb" }
     : { apiKey: env.EGOR_OPENAI_KEY, model: env.EGOR_OPENAI_MODEL, provider: "openai" };
-  const photoBudget = securityStore || openSecurityStore({ secret: env.SECURITY_HMAC_SECRET || config.authSecret,
-    path: env === process.env ? undefined : ":memory:" });
+  const photoBudget = securityStore || openRuntimeSecurityStore({env,secret: env.SECURITY_HMAC_SECRET || config.authSecret,test:env !== process.env });
   let busy = false;
   const publicDir = fileURLToPath(new URL("./public/", import.meta.url));
   router.use((_req, res, next) => {
@@ -51,7 +50,7 @@ export function createEgorRouter({ env = process.env, catalog, recognize = recog
     if (req.method === "OPTIONS") return res.sendStatus(204);
     next();
   });
-  router.get("/status", (_req, res) => res.json({ ready, textReady: true, photoReady: ready && photoReady, photoProvider, preview: true }));
+  router.get("/status", (_req, res) => res.json({ ready, textReady: true, photoReady: ready && photoReady && photoBudget.configured !== false, photoProvider, preview: true }));
   router.use("/api", rateLimit({ windowMs: 60000, limit: 10, standardHeaders: true, legacyHeaders: false,
     message: { error: "Слишком много запросов. Попробуйте через минуту." } }));
   router.use("/api", express.json({ limit: "8mb" }));
@@ -81,7 +80,7 @@ export function createEgorRouter({ env = process.env, catalog, recognize = recog
         validatePhoto(req.body.image);
         // Fixed global limit, not dependent on IP addresses or forged Origin headers.
         // Each recognition makes at most two upstream calls, including a model fallback.
-        if (!photoBudget.consume("egor-photo", dailyPhotoLimit, 24*60*60*1000)) {
+        if (!await photoBudget.consume("egor-photo", dailyPhotoLimit, 24*60*60*1000)) {
           return res.status(429).json({ error: "Дневной лимит распознавания фото исчерпан. Вставьте список текстом." });
         }
         res.json(await recognize(req.body.image, photoOptions));

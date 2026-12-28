@@ -3,7 +3,7 @@ import { rateLimit } from "express-rate-limit";
 import { config } from "./config.js";
 import { toWebasystForm } from "./webasyst.js";
 import checkoutValidation from "./mobile-checkout-validation.cjs";
-import { openSecurityStore } from "./security-store.js";
+import { openRuntimeSecurityStore } from "./security-store.js";
 
 const ONLYFLORA = "https://onlyflora.ru";
 const APP_ORIGIN = "https://app.onlyflora.ru";
@@ -289,8 +289,7 @@ async function readProductOffers(fetchImpl, productUrl, name) {
 }
 
 export function createMobileApiRouter({ fetchImpl = fetch, securityStore } = {}) {
-  const orders = securityStore || openSecurityStore({ secret: process.env.SECURITY_HMAC_SECRET || config.authSecret,
-    path: fetchImpl === fetch ? undefined : ":memory:" });
+  const orders = securityStore || openRuntimeSecurityStore({ secret: process.env.SECURITY_HMAC_SECRET || config.authSecret, test:fetchImpl !== fetch });
   const router = express.Router();
   router.use(setCors);
   router.use(rateLimit({
@@ -301,8 +300,10 @@ export function createMobileApiRouter({ fetchImpl = fetch, securityStore } = {})
     message: { error: "Слишком много запросов. Попробуйте через минуту." },
   }));
 
-  router.get("/health", (_req, res) => {
-    res.json({ ok: true, service: "onlyflora-mobile-api", ordersReady: Boolean(ORDER_TOKEN()) });
+  router.get("/health", async (_req, res) => {
+    let securityReady = orders.configured !== false;
+    if (securityReady && orders.ping) { try { securityReady = await orders.ping(); } catch { securityReady = false; } }
+    res.json({ ok: true, service: "onlyflora-mobile-api", ordersReady: Boolean(ORDER_TOKEN()) && securityReady, securityReady });
   });
 
   router.get("/catalog", async (req, res) => {
@@ -377,7 +378,7 @@ export function createMobileApiRouter({ fetchImpl = fetch, securityStore } = {})
     let reservation;
     let writeStarted = false;
     try {
-      reservation = orders.reserve(parsed.value);
+      reservation = await orders.reserve(parsed.value);
       if (reservation.state === "done") return res.json(reservation.result);
       if (reservation.state === "limited") return res.status(429).json({ error: "Слишком много заявок. Попробуйте позже." });
       if (reservation.state !== "new") return res.status(409).json({
@@ -387,13 +388,13 @@ export function createMobileApiRouter({ fetchImpl = fetch, securityStore } = {})
       await verifyOrderItems(fetchImpl, parsed.value);
       writeStarted = true;
       const result = await createWebasystOrder(fetchImpl, parsed.value);
-      orders.complete(reservation.id, result);
+      await orders.complete(reservation.id, result);
       res.status(201).json(result);
     } catch (error) {
       if (reservation?.state === "new") {
         // An upstream error or timeout may have happened after the order was created.
         // Do not automatically retry a non-idempotent Webasyst operation.
-        try { if (writeStarted) orders.uncertain(reservation.id); else orders.release(reservation.id); } catch { /* pending record still blocks repeats */ }
+        try { if (writeStarted) await orders.uncertain(reservation.id); else await orders.release(reservation.id); } catch { /* pending record still blocks repeats */ }
       }
       console.error("Mobile order creation failed", { name: error?.name, status: error?.status });
       res.status(error?.status || 502).json({

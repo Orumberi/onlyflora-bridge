@@ -108,7 +108,7 @@
   }
 
 
-  // OnlyFlora: resolve a fallback per product, never by the currently open page.
+  // OnlyFlora: resolve by botanical category except the explicit formed-plants section.
   // Run before the legacy duplicate-loader guard, as mobile cards may already exist.
   function installProductCategoryImages() {
     if (document.documentElement.dataset.ofCategoryImagesV3) return;
@@ -159,6 +159,18 @@
     };
     const nameFor = row => row.querySelector(".product_title, .of-mobile-card-title, [itemprop='name']")?.textContent?.trim() || "";
     const categoryFor = row => row?.getAttribute("data-cat")?.match(/^cat_id(\d+)$/)?.[1];
+    // Form is a secondary classification: the primary botanical category stays intact.
+    // Scope the shared illustration to this catalog branch and to details opened from it.
+    const formedSection = value => {
+      const page = url(value);
+      const root = "/category/" + categories["134"].path;
+      return Boolean(page && page.origin === location.origin &&
+        (page.pathname === root || page.pathname.startsWith(root + "/")));
+    };
+    const formedList = formedSection(location.href);
+    const formedDetail = () => formedSection(document.referrer) ||
+      [...document.querySelectorAll(".breadcrumbs a[href], .breadcrumb a[href]")].some(a => formedSection(a.href));
+    const listIllustration = (name, actual) => illustration(formedList ? "134" : namedCategory(name, actual));
     const nativeSelector = ".product-list li[data-product-id][data-cat]";
     const mediaSelector = ".image_holder img[itemprop='image'], .image img, img[itemprop='image']";
     const cardSelector = ".of-mobile-card";
@@ -176,7 +188,7 @@
       const byHref=new Map(), byId=new Map();
       for(const row of document.querySelectorAll(nativeSelector)){
         const img=row.querySelector(mediaSelector);
-        const c=illustration(namedCategory(nameFor(row),categoryFor(row)));
+        const c=listIllustration(nameFor(row),categoryFor(row));
         const entry={c,own:ownSource(img)};
         if (hrefFor(row)) byHref.set(hrefFor(row),entry);
         byId.set(row.dataset.productId,entry);
@@ -188,7 +200,7 @@
         const entry=byId.get(card.dataset.productId)||byHref.get(media.href);
         let img=media.querySelector("img");
         const own=entry?.own||ownSource(img);
-        const c=entry?.c||illustration(namedCategory(nameFor(card),null));
+        const c=entry?.c||listIllustration(nameFor(card),null);
         if(!img && (own||c)){img=document.createElement("img");img.alt=nameFor(card);img.loading="lazy";media.prepend(img);}
         if(!img) continue;
         if(own){
@@ -211,7 +223,7 @@
         if(!own && !isOwn(og)){
           const id=document.querySelector('meta[name="onlyflora-product-category"]')?.content;
           const name=document.querySelector("h1")?.textContent || "";
-          const c=illustration(namedCategory(name,id));
+          const c=illustration(formedDetail() ? "134" : namedCategory(name,id));
           if(c && img && isReplaceable(img)){
             apply(img,c);
             const caption=media.querySelector(".of-product-media-caption");

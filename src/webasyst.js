@@ -94,6 +94,7 @@ export class WebasystClient {
     try {
       const response = await this.fetch(url, {
         method: httpMethod,
+        redirect: "error",
         headers: {
           Authorization: `Bearer ${this.accessToken}`,
           Accept: "application/json",
@@ -160,6 +161,7 @@ export class WebasystClient {
     try {
       const response = await this.fetch(url, {
         method: "POST",
+        redirect: "error",
         headers: {
           Authorization: `Bearer ${this.accessToken}`,
           Accept: "application/json",
@@ -217,6 +219,7 @@ export class WebasystClient {
     try {
       const response = await this.fetch(url, {
         method: "POST",
+        redirect: "error",
         headers: {
           Authorization: `Bearer ${this.accessToken}`,
           Accept: "application/json",
@@ -478,6 +481,7 @@ export async function exchangeWebasystCode(code, redirectUri) {
 
   const response = await fetch(url, {
     method: "POST",
+    redirect: "error",
     headers: {
       Accept: "application/json",
       "Content-Type": "application/x-www-form-urlencoded",

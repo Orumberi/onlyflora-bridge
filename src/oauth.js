@@ -12,6 +12,12 @@ import { exchangeWebasystCode } from "./webasyst.js";
 
 const ACCESS_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 const AUTHORIZATION_TTL_MS = 10 * 60 * 1000;
+const SUPPORTED_SCOPES = new Set(["catalog.read", "catalog.write", "site.read", "site.write"]);
+export function resolveScopes(requested) {
+  if (!Array.isArray(requested) || !requested.length) return ["catalog.read", "site.read"];
+  if (requested.some(scope => !SUPPORTED_SCOPES.has(scope))) throw new InvalidRequestError("Unsupported OAuth scope");
+  return [...new Set(requested)];
+}
 
 function parseCookie(req, name) {
   const cookies = String(req.headers.cookie || "")
@@ -111,10 +117,11 @@ export class OnlyFloraOAuthProvider {
     this.validateResource(params.resource);
     assertAllowedRedirectUri(params.redirectUri);
 
+    const scopes = resolveScopes(params.scopes);
     const transactionId = randomUUID();
     this.transactions.set(transactionId, {
       client,
-      params,
+      params: { ...params, scopes },
       expiresAt: Date.now() + AUTHORIZATION_TTL_MS,
     });
 
@@ -226,14 +233,7 @@ export class OnlyFloraOAuthProvider {
     }
 
     this.codes.delete(authorizationCode);
-    const supportedScopes = [
-      "catalog.read",
-      "catalog.write",
-      "site.read",
-      "site.write",
-    ];
-    const scopes = codeData.scopes.filter((scope) => supportedScopes.includes(scope));
-    const effectiveScopes = scopes.length ? scopes : supportedScopes;
+    const effectiveScopes = resolveScopes(codeData.scopes);
     const accessToken = await encryptPayload(
       {
         clientId: client.client_id,

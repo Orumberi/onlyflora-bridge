@@ -21,6 +21,9 @@ before(async () => {
   process.env.EGOR_WEBASYST_TOKEN = "test-order-token";
   const app = express();
   const fetchImpl = async (url, options = {}) => {
+    if (String(url).includes("shop.product.getInfo")) {
+      return Response.json({ id: 34, status: 1, currency: "RUB", skus: [{ id: 12, available: 1, price: 1250.5, count: 6 }] });
+    }
     if (String(url).includes("shop.order.add")) {
       assert.equal(options.headers.authorization, "Bearer test-order-token");
       const body = new URLSearchParams(options.body);

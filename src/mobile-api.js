@@ -3,14 +3,13 @@ import { rateLimit } from "express-rate-limit";
 import { config } from "./config.js";
 import { toWebasystForm } from "./webasyst.js";
 import checkoutValidation from "./mobile-checkout-validation.cjs";
+import { openRuntimeSecurityStore } from "./security-store.js";
 
 const ONLYFLORA = "https://onlyflora.ru";
 const APP_ORIGIN = "https://app.onlyflora.ru";
 const SITES_ORIGIN = "https://onlyflora-mobile.silver-tapir-1656.chatgpt.site";
 const ALLOWED_APP_ORIGINS = new Set([APP_ORIGIN, SITES_ORIGIN]);
-const ORDER_TOKEN = () => String(process.env.EGOR_WEBASYST_TOKEN || "").trim();
-const ORDER_REQUEST_TTL_MS = 24 * 60 * 60 * 1000;
-const completedOrders = new Map();
+const ORDER_TOKEN = () => String(process.env.MOBILE_ORDER_WEBASYST_TOKEN || process.env.EGOR_WEBASYST_TOKEN || "").trim();
 
 function setCors(req, res, next) {
   const origin = req.get("origin");
@@ -35,7 +34,13 @@ function cleanText(value, maxLength) {
   return String(value || "").replace(/\s+/g, " ").trim().slice(0, maxLength);
 }
 
-function validateOrder(body) {
+function strictInteger(value) {
+  if (typeof value !== "number" && (typeof value !== "string" || !/^\d+$/.test(value))) return NaN;
+  return Number(value);
+}
+
+export function validateOrder(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return { error: "Некорректный заказ." };
   const name = cleanText(body?.name, 80);
   const phone = cleanText(body?.phone, 32);
   const phoneDigits = phone.replace(/\D/g, "");
@@ -43,10 +48,11 @@ function validateOrder(body) {
   const address = cleanText(body?.address, 200);
   const email = cleanText(body?.email, 160).toLowerCase();
   const comment = cleanText(body?.comment, 1000);
-  const requestId = cleanText(body?.requestId, 80);
+  const requestId = typeof body.requestId === "string" ? body.requestId : "";
   const honeypot = cleanText(body?.website, 200);
   const sourceItems = Array.isArray(body?.items) ? body.items : [];
 
+  if (typeof body.comment !== "undefined" && (typeof body.comment !== "string" || body.comment.length > 1000 || /[<>]/.test(body.comment))) return { error: "Комментарий содержит недопустимые символы или слишком длинный." };
   if (honeypot) return { error: "Не удалось оформить заказ." };
   if (!/^[a-zA-Z0-9_-]{16,80}$/.test(requestId)) return { error: "Обновите страницу и повторите заказ." };
   const fieldErrors = checkoutValidation.validate(body);
@@ -54,26 +60,64 @@ function validateOrder(body) {
   if (sourceItems.length < 1 || sourceItems.length > 30) return { error: "В заказе должно быть от 1 до 30 позиций." };
 
   const items = sourceItems.map((item) => ({
-    sku_id: Number.parseInt(item?.skuId, 10),
-    quantity: Number.parseInt(item?.quantity, 10),
+    sku_id: strictInteger(item?.skuId),
+    product_id: strictInteger(item?.productId),
+    quantity: strictInteger(item?.quantity),
     name: cleanText(item?.name, 180) || "без названия",
   }));
   const invalidItem = items.find((item) => !Number.isSafeInteger(item.sku_id) || item.sku_id < 1 ||
-    !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 999);
+    !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > 999 ||
+    !Number.isSafeInteger(item.product_id) || item.product_id < 1);
   if (invalidItem) {
     return { error: `Позиция «${invalidItem.name}» не связана с актуальным SKU. Удалите её из корзины и добавьте заново.` };
   }
 
-  const webasystItems = items.map(({ sku_id, quantity }) => ({ sku_id, quantity }));
+  if (new Set(items.map(item => item.sku_id)).size !== items.length) {
+    return { error: "Одинаковый товар указан несколько раз. Объедините позиции в корзине." };
+  }
+
+  const webasystItems = items.map(({ sku_id, product_id, quantity }) => ({ sku_id, product_id, quantity }));
 
   return {
     value: { name, phone, phoneDigits, settlement, address, email, comment, requestId, items: webasystItems },
   };
 }
 
-function pruneCompletedOrders(now = Date.now()) {
-  for (const [requestId, entry] of completedOrders) {
-    if (now - entry.createdAt > ORDER_REQUEST_TTL_MS) completedOrders.delete(requestId);
+// Verify current public product and actual SKU membership on the server before writing.
+export async function verifyOrderItems(fetchImpl, order) {
+  const token = String(process.env.EGOR_WEBASYST_TOKEN || ORDER_TOKEN()).trim();
+  const fail = (status, message) => Object.assign(new Error(message), { status });
+  const ids = [...new Set(order.items.map(item => item.product_id))];
+  const signal = AbortSignal.timeout(20000);
+  const products = new Map();
+  for (let i=0; i<ids.length; i+=4) {
+    await Promise.all(ids.slice(i,i+4).map(async id => {
+      const url = new URL(`${config.webasyst.accountUrl}/api.php/shop.product.getInfo`);
+      url.search = new URLSearchParams({ id: String(id), format: "json" }).toString();
+      const response = await fetchImpl(url, { headers: { authorization: `Bearer ${token}`, accept: "application/json" },
+        signal, redirect: "error" });
+      if (!response.ok) throw fail(502, "Не удалось проверить актуальность товара.");
+      const product = await response.json();
+      if (product?.error || String(product?.id) !== String(id)) throw fail(409, "Товар больше недоступен.");
+      products.set(id, product);
+    }));
+  }
+  for (const item of order.items) {
+    const product = products.get(item.product_id);
+    const sku = Object.values(product.skus || {}).find(row => String(row.id) === String(item.sku_id));
+    const active = value => value === true || String(value) === "1";
+    if (!active(product.status) || product.currency !== "RUB" || !sku || !active(sku.available) ||
+      !active(sku.status ?? 1) || !Number.isFinite(Number(sku.price)) || Number(sku.price) <= 0 ||
+      (sku.count !== null && (sku.count === undefined || !Number.isFinite(Number(sku.count)) || Number(sku.count) < item.quantity))) {
+      throw fail(409, "Товар или выбранное количество больше недоступны. Обновите корзину.");
+    }
+    const min = Number(sku.order_count_min ?? product.order_count_min ?? 1);
+    const step = Number(sku.order_count_step ?? product.order_count_step ?? 1);
+    if (!Number.isSafeInteger(min) || min<1 || !Number.isSafeInteger(step) || step<1 ||
+      item.quantity < min || (item.quantity-min)%step !== 0 ||
+      Number(product.count_denominator ?? 1) !== 1 || Number(product.order_multiplicity_factor ?? 1) !== 1) {
+      throw fail(409, "Количество не соответствует условиям продажи. Обновите корзину.");
+    }
   }
 }
 
@@ -89,7 +133,7 @@ async function createWebasystOrder(fetchImpl, order) {
   endpoint.searchParams.set("format", "json");
   const addressValue = `${order.settlement}, ${order.address}`;
   const body = toWebasystForm({
-    items: order.items,
+    items: order.items.map(({sku_id, quantity}) => ({sku_id, quantity})),
     contact: {
       firstname: order.name,
       phone: order.phone,
@@ -118,6 +162,7 @@ async function createWebasystOrder(fetchImpl, order) {
   try {
     const response = await fetchImpl(endpoint, {
       method: "POST",
+      redirect: "error",
       headers: {
         authorization: `Bearer ${token}`,
         accept: "application/json",
@@ -197,6 +242,7 @@ async function readProductOffers(fetchImpl, productUrl, name) {
   }
   const response = await fetchImpl(source, {
     headers: { accept: "text/html" },
+    redirect: "error",
     signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) throw new Error("Карточка товара временно недоступна.");
@@ -242,7 +288,8 @@ async function readProductOffers(fetchImpl, productUrl, name) {
   };
 }
 
-export function createMobileApiRouter({ fetchImpl = fetch } = {}) {
+export function createMobileApiRouter({ fetchImpl = fetch, securityStore } = {}) {
+  const orders = securityStore || openRuntimeSecurityStore({ secret: process.env.SECURITY_HMAC_SECRET || config.authSecret, test:fetchImpl !== fetch });
   const router = express.Router();
   router.use(setCors);
   router.use(rateLimit({
@@ -253,8 +300,10 @@ export function createMobileApiRouter({ fetchImpl = fetch } = {}) {
     message: { error: "Слишком много запросов. Попробуйте через минуту." },
   }));
 
-  router.get("/health", (_req, res) => {
-    res.json({ ok: true, service: "onlyflora-mobile-api", ordersReady: Boolean(ORDER_TOKEN()) });
+  router.get("/health", async (_req, res) => {
+    let securityReady = orders.configured !== false;
+    if (securityReady && orders.ping) { try { securityReady = await orders.ping(); } catch { securityReady = false; } }
+    res.json({ ok: true, service: "onlyflora-mobile-api", ordersReady: Boolean(ORDER_TOKEN()) && securityReady, securityReady });
   });
 
   router.get("/catalog", async (req, res) => {
@@ -321,24 +370,36 @@ export function createMobileApiRouter({ fetchImpl = fetch } = {}) {
       res.status(400).json({ error: parsed.error, ...(parsed.fieldErrors ? { fieldErrors: parsed.fieldErrors } : {}) });
       return;
     }
-    pruneCompletedOrders();
-    const previous = completedOrders.get(parsed.value.requestId);
-    if (previous) {
-      res.set("Cache-Control", "no-store").json(previous.result);
+    if (!ORDER_TOKEN()) {
+      res.status(503).json({ error: "Оформление временно недоступно." });
       return;
     }
+    res.set("Cache-Control", "no-store");
+    let reservation;
+    let writeStarted = false;
     try {
-      const result = await createWebasystOrder(fetchImpl, parsed.value);
-      completedOrders.set(parsed.value.requestId, { createdAt: Date.now(), result });
-      res.status(201).set("Cache-Control", "no-store").json(result);
-    } catch (error) {
-      console.error("Mobile order creation failed", {
-        name: error?.name,
-        message: error?.message,
-        status: error?.status,
+      reservation = await orders.reserve(parsed.value);
+      if (reservation.state === "done") return res.json(reservation.result);
+      if (reservation.state === "limited") return res.status(429).json({ error: "Слишком много заявок. Попробуйте позже." });
+      if (reservation.state !== "new") return res.status(409).json({
+        error: reservation.state === "conflict" ? "Данные заказа изменились. Обновите оформление."
+          : "Этот или похожий заказ уже отправлен либо ожидает подтверждения. Не создавайте повтор; проверьте статус у OnlyFlora.",
       });
+      await verifyOrderItems(fetchImpl, parsed.value);
+      writeStarted = true;
+      const result = await createWebasystOrder(fetchImpl, parsed.value);
+      await orders.complete(reservation.id, result);
+      res.status(201).json(result);
+    } catch (error) {
+      if (reservation?.state === "new") {
+        // An upstream error or timeout may have happened after the order was created.
+        // Do not automatically retry a non-idempotent Webasyst operation.
+        try { if (writeStarted) await orders.uncertain(reservation.id); else await orders.release(reservation.id); } catch { /* pending record still blocks repeats */ }
+      }
+      console.error("Mobile order creation failed", { name: error?.name, status: error?.status });
       res.status(error?.status || 502).json({
-        error: error?.message || "Не удалось создать заказ. Корзина сохранена.",
+        error: writeStarted ? "Статус заказа не подтверждён. Корзина сохранена. Проверьте заказ у OnlyFlora перед повторной отправкой."
+          : error?.status === 409 ? error.message : "Не удалось проверить заказ. Корзина сохранена.",
       });
     }
   });

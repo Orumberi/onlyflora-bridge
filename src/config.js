@@ -19,15 +19,21 @@ function webasystScope(value) {
   return [...new Set([...apps, "shop", "site"])].join(",");
 }
 
+const publicDeployment = process.env.NODE_ENV === "production" || /^https:\/\//i.test(process.env.APP_BASE_URL || "");
 const authSecret = required(
   "AUTH_SECRET",
-  process.env.NODE_ENV === "production"
+  publicDeployment
     ? undefined
     : "development-only-secret-change-before-deploying"
 );
 
-if (authSecret.length < 32) {
+if (authSecret.length < 32 || (publicDeployment &&
+    /^(?:development-only-secret|replace-with-at-least)/.test(authSecret))) {
   throw new Error("AUTH_SECRET must contain at least 32 characters");
+}
+
+if (process.env.SECURITY_HMAC_SECRET && process.env.SECURITY_HMAC_SECRET.length < 32) {
+  throw new Error("SECURITY_HMAC_SECRET must contain at least 32 characters");
 }
 
 const configuredOrigins = process.env.OAUTH_ALLOWED_REDIRECT_ORIGINS
